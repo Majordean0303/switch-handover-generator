@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using SwitchHandover.Core.Models;
 using SwitchHandover.Core.Parsers;
@@ -12,24 +11,55 @@ using VisioCreator.Export.Configuration;
 namespace SwitchHandover.Core.Services;
 
 public sealed record AnalysisOptions(string Location, string LocationType = "Branch", string? ManagementVlan = null, bool IncludeSfps = true, bool IncludeAllPorts = true);
-public sealed record HandoverAnalysis(List<SwitchDetails> Switches, List<PortMapping> Ports, List<SfpInventory> Sfps, List<PortMapping> AllPorts, TopologyGraph Graph, DiagramLayout Layout, List<string> Notes)
+
+public sealed record HandoverAnalysis(
+    List<SwitchDetails> Switches,
+    List<PortMapping> Ports,
+    List<SfpInventory> Sfps,
+    List<PortMapping> AllPorts,
+    TopologyGraph Graph,
+    DiagramLayout Layout,
+    List<string> Notes,
+    List<VlanSummary> Vlans,
+    List<PortCapacitySummary> Capacities,
+    List<PortChannelSummary> PortChannels,
+    List<AuditFinding> AuditFindings)
 {
-    public void ExportExcel(string path, string type = "both") => WriteAtomic(path, p => HandoverExcelExporter.ExportExcel(p, type, Switches, Ports, Sfps, AllPorts));
-    public void ExportCsv(string path, string type) => WriteAtomic(path, p => HandoverExcelExporter.ExportCsv(p, type, Switches, Ports, Sfps, AllPorts));
-    public void ExportVisio(string path) => WriteAtomic(path, p => new VisioExporter().Export(Graph, Layout.CreateSnapshot(), p, new VisioExportOptions { PagePerSite = false }));
+    public void ExportExcel(string path, string type = "both") =>
+        WriteAtomic(path, p => HandoverExcelExporter.ExportExcel(p, type, Switches, Ports, Sfps, AllPorts, Vlans, Capacities, PortChannels, AuditFindings));
+
+    public void ExportCsv(string path, string type) =>
+        WriteAtomic(path, p => HandoverExcelExporter.ExportCsv(p, type, Switches, Ports, Sfps, AllPorts, Vlans, Capacities, PortChannels, AuditFindings));
+
+    public void ExportVisio(string path) =>
+        WriteAtomic(path, p => new VisioExporter().Export(Graph, Layout.CreateSnapshot(), p, new VisioExportOptions { PagePerSite = false }));
+
     public void ExportBundle(string path)
     {
         var excel = Path.Combine(Path.GetTempPath(), "Complete_Handover_" + Guid.NewGuid() + ".xlsx");
         try
         {
-            ExportExcel(excel);
+            ExportExcel(excel, "full");
             var reports = new Dictionary<string, string>();
-            foreach (var type in new[] { ("switches", "Switch_Details.csv"), ("ports", "Port_Mapping.csv"), ("sfp", "SFP_Inventory.csv"), ("allports", "Complete_Port_Config.csv") })
-                reports[type.Item2] = HandoverExcelExporter.GenerateCsvString(type.Item1, Switches, Ports, Sfps, AllPorts);
+            foreach (var type in new[]
+            {
+                ("switches", "Switch_Details.csv"),
+                ("ports", "Port_Mapping.csv"),
+                ("sfp", "SFP_Inventory.csv"),
+                ("allports", "Complete_Port_Config.csv"),
+                ("vlans", "VLAN_Subnets.csv"),
+                ("capacity", "Port_Capacity.csv"),
+                ("portchannels", "Port_Channels.csv"),
+                ("audit", "Health_Audit.csv")
+            })
+            {
+                reports[type.Item2] = HandoverExcelExporter.GenerateCsvString(type.Item1, Switches, Ports, Sfps, AllPorts, Vlans, Capacities, PortChannels, AuditFindings);
+            }
             WriteAtomic(path, p => ZipArchiveService.CreateReportsBundleZip(p, excel, reports));
         }
         finally { File.Delete(excel); }
     }
+
     static void WriteAtomic(string path, Action<string> writer)
     {
         var target = Path.GetFullPath(path);
@@ -42,6 +72,7 @@ public sealed record HandoverAnalysis(List<SwitchDetails> Switches, List<PortMap
         }
         finally { File.Delete(temp); }
     }
+
     public static HandoverAnalysis FromFiles(IEnumerable<string> paths, AnalysisOptions options, Action<string>? log = null, CancellationToken token = default)
     {
         if (string.IsNullOrWhiteSpace(options.Location))
@@ -62,6 +93,8 @@ public sealed record HandoverAnalysis(List<SwitchDetails> Switches, List<PortMap
             var ports = new List<PortMapping>();
             var sfps = new List<SfpInventory>();
             var allPorts = new List<PortMapping>();
+            var vlans = new List<VlanSummary>();
+            var portChannels = new List<PortChannelSummary>();
             var backups = new List<ParsedBackup>();
             long bytes = 0;
             foreach (var file in files)
@@ -84,23 +117,47 @@ public sealed record HandoverAnalysis(List<SwitchDetails> Switches, List<PortMap
                     ports.AddRange(parser.ParsePortMapping());
                     if (options.IncludeSfps)
                         sfps.AddRange(parser.ParseSfpInventory());
+                    var fileAllPorts = parser.ParsePortMapping(true);
                     if (options.IncludeAllPorts)
-                        allPorts.AddRange(parser.ParsePortMapping(true));
+                        allPorts.AddRange(fileAllPorts);
+                    vlans.AddRange(parser.ParseVlans());
+                    portChannels.AddRange(parser.ParsePortChannels(fileAllPorts));
                     backups.Add(new ConfigParser().ParseText(text, Path.GetFileName(file)));
                 }
                 log?.Invoke("Parsed " + Path.GetFileName(file));
             }
-            var ipDirectory = switches.Where(s => Known(s.Hostname) && ValidIp(s.IpAddress)).GroupBy(s => HostKey.Of(s.Hostname)).Where(g => g.Select(s => s.IpAddress).Distinct().Count() == 1).ToDictionary(g => g.Key, g => g.First().IpAddress);
+            var ipDirectory = switches
+                .Where(s => Known(s.Hostname) && ValidIp(s.IpAddress))
+                .GroupBy(s => HostKey.Of(s.Hostname), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Select(s => s.IpAddress).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+                .ToDictionary(g => g.Key, g => g.First().IpAddress, StringComparer.OrdinalIgnoreCase);
+
             foreach (var p in ports.Concat(allPorts))
-            if (!ValidIp(p.NeighbourDeviceIp) && ipDirectory.TryGetValue(HostKey.Of(p.NeighbourHostname), out var ip))
-                p.NeighbourDeviceIp = ip;
-            return Build(switches, ports, sfps, allPorts, backups, notes);
+            {
+                if (!ValidIp(p.NeighbourDeviceIp) && ipDirectory.TryGetValue(HostKey.Of(p.NeighbourHostname), out var ip))
+                    p.NeighbourDeviceIp = ip;
+            }
+            return Build(switches, ports, sfps, allPorts, backups, notes, vlans, portChannels);
         }
         finally { if (Directory.Exists(temporary)) Directory.Delete(temporary, true); }
     }
-    public static HandoverAnalysis Build(List<SwitchDetails> switches, List<PortMapping> ports, List<SfpInventory>? sfps = null, List<PortMapping>? allPorts = null, IEnumerable<ParsedBackup>? backups = null, List<string>? notes = null)
+
+    public static HandoverAnalysis Build(
+        List<SwitchDetails> switches,
+        List<PortMapping> ports,
+        List<SfpInventory>? sfps = null,
+        List<PortMapping>? allPorts = null,
+        IEnumerable<ParsedBackup>? backups = null,
+        List<string>? notes = null,
+        List<VlanSummary>? vlans = null,
+        List<PortChannelSummary>? portChannels = null)
     {
         notes ??= [];
+        sfps ??= [];
+        allPorts ??= [];
+        vlans ??= [];
+        portChannels ??= [];
+
         var devices = new List<Device>();
         foreach (var group in switches.Where(s => Known(s.Hostname)).GroupBy(s => HostKey.Of(s.Hostname)))
         {
@@ -177,8 +234,224 @@ public sealed record HandoverAnalysis(List<SwitchDetails> Switches, List<PortMap
             links.Add(new("L" + links.Count, HostKey.Of(edge.Source), HostKey.Of(edge.Destination), PortKey.FormatShort(forward ? wire.SourceInterface : wire.DestinationInterface), PortKey.FormatShort(forward ? wire.DestinationInterface : wire.SourceInterface), edge.Type.ToString(), edge.SourcePortChannelId ?? edge.DestinationPortChannelId, wire.IsFiber || edge.IsFiber, wire.MediaType ?? edge.MediaType));
         }
         var layout = DiagramLayoutEngine.Build(nodes, links);
-        return new(switches, ports, sfps ?? [], allPorts ?? [], graph, layout, notes);
+        var capacities = BuildCapacities(switches, ports, allPorts, sfps);
+        var auditFindings = BuildAuditFindings(switches, ports, allPorts, sfps);
+        return new(switches, ports, sfps, allPorts, graph, layout, notes, vlans, capacities, portChannels, auditFindings);
     }
+
+    private static List<PortCapacitySummary> BuildCapacities(
+        List<SwitchDetails> switches,
+        List<PortMapping> ports,
+        List<PortMapping> allPorts,
+        List<SfpInventory> sfps)
+    {
+        var results = new List<PortCapacitySummary>();
+        var portPool = allPorts.Count > 0 ? allPorts : ports;
+
+        foreach (var group in switches.Where(s => Known(s.Hostname) && !s.DeviceType.Contains("AP", StringComparison.OrdinalIgnoreCase)).GroupBy(s => HostKey.Of(s.Hostname)))
+        {
+            var first = group.First();
+            int reportedPorts = group.Sum(s => int.TryParse(s.TotalPorts, out int n) ? n : 0);
+            var swPorts = portPool.Where(p => HostKey.Same(p.Hostname, first.Hostname)).ToList();
+            int totalPhysical = Math.Max(reportedPorts, swPorts.Count);
+
+            int up = swPorts.Count(p => p.State.Equals("up", StringComparison.OrdinalIgnoreCase));
+            int adminDown = swPorts.Count(p => p.State.Contains("admin", StringComparison.OrdinalIgnoreCase));
+            int errDisabled = swPorts.Count(p => p.State.Contains("err", StringComparison.OrdinalIgnoreCase));
+            int down = Math.Max(0, totalPhysical - up - adminDown - errDisabled);
+
+            int access = swPorts.Count(p => p.Mode.Equals("Access", StringComparison.OrdinalIgnoreCase));
+            int trunk = swPorts.Count(p => p.Mode.Equals("Trunk", StringComparison.OrdinalIgnoreCase));
+            int routed = swPorts.Count(p => p.Mode.Contains("Routed", StringComparison.OrdinalIgnoreCase) || p.Mode.Contains("L3", StringComparison.OrdinalIgnoreCase));
+
+            var swSfps = sfps.Where(s => HostKey.Same(s.Hostname, first.Hostname)).ToList();
+            int totalSfps = swSfps.Count;
+            int activeSfps = swSfps.Count(s => s.InUse.Equals("Yes", StringComparison.OrdinalIgnoreCase));
+
+            string util = totalPhysical > 0 ? $"{(up * 100.0 / totalPhysical):F1}%" : "0.0%";
+
+            results.Add(new PortCapacitySummary
+            {
+                Location = first.Location,
+                Hostname = first.Hostname,
+                DeviceIp = first.IpAddress,
+                Model = string.Join(" / ", group.Select(s => s.Model).Distinct()),
+                TotalPhysicalPorts = totalPhysical,
+                ConnectedUpPorts = up,
+                FreeDownPorts = down,
+                AdminDownPorts = adminDown,
+                ErrDisabledPorts = errDisabled,
+                AccessPorts = access,
+                TrunkPorts = trunk,
+                RoutedPorts = routed,
+                TotalSfps = totalSfps,
+                ActiveSfps = activeSfps,
+                UtilizationPercent = util
+            });
+        }
+
+        return results;
+    }
+
+    private static List<AuditFinding> BuildAuditFindings(
+        List<SwitchDetails> switches,
+        List<PortMapping> ports,
+        List<PortMapping> allPorts,
+        List<SfpInventory> sfps)
+    {
+        var findings = new List<AuditFinding>();
+        var portPool = allPorts.Count > 0 ? allPorts : ports;
+
+        // 1. Device-level checks
+        foreach (var group in switches.Where(s => Known(s.Hostname)).GroupBy(s => HostKey.Of(s.Hostname)))
+        {
+            var first = group.First();
+            if (first.DeviceType.Contains("AP", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            foreach (var member in group)
+            {
+                if (member.ActivePowerSupplies == "1")
+                {
+                    findings.Add(new AuditFinding
+                    {
+                        Severity = "Warning",
+                        Category = "Power",
+                        Hostname = member.Hostname,
+                        DeviceIp = member.IpAddress,
+                        Target = member.StackMember,
+                        Finding = "Single active power supply detected (1 PSU).",
+                        Recommendation = "Verify secondary PSU installation or dual power feed redundancy."
+                    });
+                }
+
+                if (member.BootMode.Equals("BUNDLE", StringComparison.OrdinalIgnoreCase))
+                {
+                    findings.Add(new AuditFinding
+                    {
+                        Severity = "Warning",
+                        Category = "Configuration",
+                        Hostname = member.Hostname,
+                        DeviceIp = member.IpAddress,
+                        Target = member.StackMember,
+                        Finding = "Switch is running in legacy BUNDLE boot mode.",
+                        Recommendation = "Convert switch stack to INSTALL mode for Cisco IOS-XE best-practice compliance."
+                    });
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(first.NtpServer))
+            {
+                findings.Add(new AuditFinding
+                {
+                    Severity = "Info",
+                    Category = "Configuration",
+                    Hostname = first.Hostname,
+                    DeviceIp = first.IpAddress,
+                    Target = "System",
+                    Finding = "No NTP server is configured.",
+                    Recommendation = "Configure enterprise NTP servers for accurate syslog and audit timestamps."
+                });
+            }
+
+            if (! Known(first.DefaultGateway))
+            {
+                findings.Add(new AuditFinding
+                {
+                    Severity = "Warning",
+                    Category = "Configuration",
+                    Hostname = first.Hostname,
+                    DeviceIp = first.IpAddress,
+                    Target = "Routing",
+                    Finding = "No default gateway or default route configured.",
+                    Recommendation = "Configure ip default-gateway or 0.0.0.0/0 route for out-of-subnet management."
+                });
+            }
+        }
+
+        // 2. SFP checks
+        foreach (var sfp in sfps.Where(s => s.InUse.Equals("No", StringComparison.OrdinalIgnoreCase)))
+        {
+            findings.Add(new AuditFinding
+            {
+                Severity = "Info",
+                Category = "Optics",
+                Hostname = sfp.Hostname,
+                DeviceIp = sfp.DeviceIp,
+                Target = sfp.Interface,
+                Finding = $"Transceiver {sfp.Pid} (SN: {sfp.SerialNumber}) is inserted in an inactive port.",
+                Recommendation = "Verify fiber link status or reclaim unused optical transceiver."
+            });
+        }
+
+        // 3. Port-level checks
+        foreach (var p in portPool)
+        {
+            if (p.State.Equals("err-disabled", StringComparison.OrdinalIgnoreCase))
+            {
+                findings.Add(new AuditFinding
+                {
+                    Severity = "Critical",
+                    Category = "Availability",
+                    Hostname = p.Hostname,
+                    DeviceIp = p.DeviceIp,
+                    Target = p.PortNo,
+                    Finding = "Interface is in err-disabled state.",
+                    Recommendation = "Inspect port-security, BPDU guard, or link-flap logs before recovering interface."
+                });
+            }
+
+            if (p.Duplex.Contains("half", StringComparison.OrdinalIgnoreCase))
+            {
+                findings.Add(new AuditFinding
+                {
+                    Severity = "Warning",
+                    Category = "Availability",
+                    Hostname = p.Hostname,
+                    DeviceIp = p.DeviceIp,
+                    Target = p.PortNo,
+                    Finding = $"Interface is operating in half-duplex ({p.Duplex}).",
+                    Recommendation = "Verify speed/duplex auto-negotiation on both ends to prevent late collisions."
+                });
+            }
+
+            if (p.Mode.Equals("Trunk", StringComparison.OrdinalIgnoreCase) && p.VlanId == "All" && p.State == "up")
+            {
+                findings.Add(new AuditFinding
+                {
+                    Severity = "Info",
+                    Category = "Security",
+                    Hostname = p.Hostname,
+                    DeviceIp = p.DeviceIp,
+                    Target = p.PortNo,
+                    Finding = "Active trunk allows all VLANs (1-4094) without VLAN pruning.",
+                    Recommendation = "Restrict allowed VLANs on trunk using 'switchport trunk allowed vlan <list>'."
+                });
+            }
+        }
+
+        // 4. Uncaptured neighbor devices
+        var capturedHosts = switches.Where(s => Known(s.Hostname)).Select(s => HostKey.Of(s.Hostname)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in ports.Where(p => Known(p.NeighbourHostname)).GroupBy(p => HostKey.Of(p.NeighbourHostname)))
+        {
+            if (capturedHosts.Contains(group.Key))
+                continue;
+            var sample = group.First();
+            findings.Add(new AuditFinding
+            {
+                Severity = "Info",
+                Category = "Topology",
+                Hostname = sample.Hostname,
+                DeviceIp = sample.DeviceIp,
+                Target = sample.NeighbourHostname,
+                Finding = $"Neighbor '{sample.NeighbourHostname}' ({sample.NeighbourDeviceIp}) discovered on {sample.PortNo} has no uploaded capture.",
+                Recommendation = "Capture or upload configuration from this neighbor to complete site inventory."
+            });
+        }
+
+        return findings;
+    }
+
     static bool Known(string? s) => !string.IsNullOrWhiteSpace(s) && s is not "-" and not "N/A" and not "Unknown";
     static bool ValidIp(string s) => IPAddress.TryParse(s, out var ip) && !ip.Equals(IPAddress.Any) && !ip.Equals(IPAddress.None);
 }

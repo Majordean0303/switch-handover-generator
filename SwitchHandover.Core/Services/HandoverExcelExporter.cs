@@ -27,17 +27,45 @@ public static class HandoverExcelExporter
         "Description", "PID", "Serial Number", "In Use"
     ];
 
+    private static readonly string[] VlanCols =
+    [
+        "Location", "Hostname", "Device IP", "VLAN ID", "VLAN Name",
+        "SVI IP Address", "Subnet Mask", "SVI State", "Gateway VIP", "DHCP Helpers"
+    ];
+
+    private static readonly string[] CapacityCols =
+    [
+        "Location", "Hostname", "Device IP", "Model", "Total Physical Ports",
+        "Connected (Up)", "Free (Down)", "Admin Down", "Err-Disabled",
+        "Access Ports", "Trunk Ports", "Routed Ports", "Total SFPs", "Active SFPs", "Utilization %"
+    ];
+
+    private static readonly string[] PortChannelCols =
+    [
+        "Location", "Hostname", "Device IP", "Bundle ID", "Protocol Mode",
+        "Mode", "VLAN ID", "Member Ports", "Member Count", "Peer Hostname"
+    ];
+
+    private static readonly string[] AuditCols =
+    [
+        "Severity", "Category", "Hostname", "Device IP", "Target", "Finding", "Recommendation"
+    ];
+
     public static void ExportExcel(
         string filePath,
-        string exportType, // "switches", "ports", "both"
+        string exportType, // "switches", "ports", "both", "full"
         IEnumerable<SwitchDetails> switchDetails,
         IEnumerable<PortMapping> portMappings,
         IEnumerable<SfpInventory>? sfps = null,
-        IEnumerable<PortMapping>? completePorts = null)
+        IEnumerable<PortMapping>? completePorts = null,
+        IEnumerable<VlanSummary>? vlans = null,
+        IEnumerable<PortCapacitySummary>? capacities = null,
+        IEnumerable<PortChannelSummary>? portChannels = null,
+        IEnumerable<AuditFinding>? auditFindings = null)
     {
         using var workbook = new XLWorkbook();
 
-        if (exportType is "switches" or "both")
+        if (exportType is "switches" or "both" or "full")
         {
             var ws = workbook.Worksheets.Add("Switch Details");
             WriteHeaders(ws, SwitchCols);
@@ -66,7 +94,7 @@ public static class HandoverExcelExporter
             FormatWorksheet(ws, SwitchCols.Length, r - 1);
         }
 
-        if (exportType is "ports" or "both")
+        if (exportType is "ports" or "both" or "full")
         {
             var ws = workbook.Worksheets.Add("Port Mapping");
             WriteHeaders(ws, PortCols);
@@ -80,7 +108,7 @@ public static class HandoverExcelExporter
             FormatWorksheet(ws, PortCols.Length, r - 1);
         }
 
-        if (exportType == "both")
+        if (exportType is "both" or "full")
         {
             var sfpList = sfps?.ToList();
             if (sfpList != null && sfpList.Count > 0)
@@ -121,18 +149,119 @@ public static class HandoverExcelExporter
             }
         }
 
+        if (exportType == "full")
+        {
+            var vlanList = vlans?.ToList();
+            if (vlanList != null && vlanList.Count > 0)
+            {
+                var ws = workbook.Worksheets.Add("VLAN & Subnets");
+                WriteHeaders(ws, VlanCols);
+                int r = 2;
+                foreach (var v in vlanList)
+                {
+                    ws.Cell(r, 1).SetValue(v.Location);
+                    ws.Cell(r, 2).SetValue(v.Hostname);
+                    ws.Cell(r, 3).SetValue(v.DeviceIp);
+                    ws.Cell(r, 4).SetValue(v.VlanId);
+                    ws.Cell(r, 5).SetValue(v.VlanName);
+                    ws.Cell(r, 6).SetValue(v.SviIpAddress);
+                    ws.Cell(r, 7).SetValue(v.SubnetMask);
+                    ws.Cell(r, 8).SetValue(v.SviState);
+                    ws.Cell(r, 9).SetValue(v.GatewayVip);
+                    ws.Cell(r, 10).SetValue(v.DhcpHelpers);
+                    r++;
+                }
+                FormatWorksheet(ws, VlanCols.Length, r - 1);
+            }
+
+            var capList = capacities?.ToList();
+            if (capList != null && capList.Count > 0)
+            {
+                var ws = workbook.Worksheets.Add("Port Capacity");
+                WriteHeaders(ws, CapacityCols);
+                int r = 2;
+                foreach (var c in capList)
+                {
+                    ws.Cell(r, 1).SetValue(c.Location);
+                    ws.Cell(r, 2).SetValue(c.Hostname);
+                    ws.Cell(r, 3).SetValue(c.DeviceIp);
+                    ws.Cell(r, 4).SetValue(c.Model);
+                    ws.Cell(r, 5).SetValue(c.TotalPhysicalPorts);
+                    ws.Cell(r, 6).SetValue(c.ConnectedUpPorts);
+                    ws.Cell(r, 7).SetValue(c.FreeDownPorts);
+                    ws.Cell(r, 8).SetValue(c.AdminDownPorts);
+                    ws.Cell(r, 9).SetValue(c.ErrDisabledPorts);
+                    ws.Cell(r, 10).SetValue(c.AccessPorts);
+                    ws.Cell(r, 11).SetValue(c.TrunkPorts);
+                    ws.Cell(r, 12).SetValue(c.RoutedPorts);
+                    ws.Cell(r, 13).SetValue(c.TotalSfps);
+                    ws.Cell(r, 14).SetValue(c.ActiveSfps);
+                    ws.Cell(r, 15).SetValue(c.UtilizationPercent);
+                    r++;
+                }
+                FormatWorksheet(ws, CapacityCols.Length, r - 1);
+            }
+
+            var pcList = portChannels?.ToList();
+            if (pcList != null && pcList.Count > 0)
+            {
+                var ws = workbook.Worksheets.Add("Port-Channels");
+                WriteHeaders(ws, PortChannelCols);
+                int r = 2;
+                foreach (var pc in pcList)
+                {
+                    ws.Cell(r, 1).SetValue(pc.Location);
+                    ws.Cell(r, 2).SetValue(pc.Hostname);
+                    ws.Cell(r, 3).SetValue(pc.DeviceIp);
+                    ws.Cell(r, 4).SetValue(pc.BundleId);
+                    ws.Cell(r, 5).SetValue(pc.ProtocolMode);
+                    ws.Cell(r, 6).SetValue(pc.Mode);
+                    ws.Cell(r, 7).SetValue(pc.VlanId);
+                    ws.Cell(r, 8).SetValue(pc.MemberPorts);
+                    ws.Cell(r, 9).SetValue(pc.MemberCount);
+                    ws.Cell(r, 10).SetValue(pc.PeerHostname);
+                    r++;
+                }
+                FormatWorksheet(ws, PortChannelCols.Length, r - 1);
+            }
+
+            var auditList = auditFindings?.ToList();
+            if (auditList != null && auditList.Count > 0)
+            {
+                var ws = workbook.Worksheets.Add("Health Audit");
+                WriteHeaders(ws, AuditCols);
+                int r = 2;
+                foreach (var a in auditList)
+                {
+                    ws.Cell(r, 1).SetValue(a.Severity);
+                    ws.Cell(r, 2).SetValue(a.Category);
+                    ws.Cell(r, 3).SetValue(a.Hostname);
+                    ws.Cell(r, 4).SetValue(a.DeviceIp);
+                    ws.Cell(r, 5).SetValue(a.Target);
+                    ws.Cell(r, 6).SetValue(a.Finding);
+                    ws.Cell(r, 7).SetValue(a.Recommendation);
+                    r++;
+                }
+                FormatWorksheet(ws, AuditCols.Length, r - 1);
+            }
+        }
+
         workbook.SaveAs(filePath);
     }
 
     public static void ExportCsv(
         string filePath,
-        string csvType, // "switches", "ports", "sfp", "allports"
+        string csvType, // "switches", "ports", "sfp", "allports", "vlans", "capacity", "portchannels", "audit"
         IEnumerable<SwitchDetails> switchDetails,
         IEnumerable<PortMapping> portMappings,
         IEnumerable<SfpInventory>? sfps = null,
-        IEnumerable<PortMapping>? completePorts = null)
+        IEnumerable<PortMapping>? completePorts = null,
+        IEnumerable<VlanSummary>? vlans = null,
+        IEnumerable<PortCapacitySummary>? capacities = null,
+        IEnumerable<PortChannelSummary>? portChannels = null,
+        IEnumerable<AuditFinding>? auditFindings = null)
     {
-        string content = GenerateCsvString(csvType, switchDetails, portMappings, sfps, completePorts);
+        string content = GenerateCsvString(csvType, switchDetails, portMappings, sfps, completePorts, vlans, capacities, portChannels, auditFindings);
         File.WriteAllText(filePath, content, Encoding.UTF8);
     }
 
@@ -141,11 +270,15 @@ public static class HandoverExcelExporter
         IEnumerable<SwitchDetails> switchDetails,
         IEnumerable<PortMapping> portMappings,
         IEnumerable<SfpInventory>? sfps = null,
-        IEnumerable<PortMapping>? completePorts = null)
+        IEnumerable<PortMapping>? completePorts = null,
+        IEnumerable<VlanSummary>? vlans = null,
+        IEnumerable<PortCapacitySummary>? capacities = null,
+        IEnumerable<PortChannelSummary>? portChannels = null,
+        IEnumerable<AuditFinding>? auditFindings = null)
     {
         var sb = new StringBuilder();
 
-        switch (csvType)
+        switch (csvType.ToLowerInvariant())
         {
             case "switches":
                 sb.AppendLine(string.Join(",", SwitchCols));
@@ -196,6 +329,65 @@ public static class HandoverExcelExporter
                             p.Location, p.LocationType, p.DeviceType, p.Hostname, p.DeviceIp,
                             p.PortNo, p.Description, p.State, p.Mode, p.VlanId,
                             p.NeighbourHostname, p.NeighbourDeviceIp, p.NeighbourPortNo
+                        ));
+                    }
+                }
+                break;
+
+            case "vlans":
+                sb.AppendLine(string.Join(",", VlanCols));
+                if (vlans != null)
+                {
+                    foreach (var v in vlans)
+                    {
+                        sb.AppendLine(CsvRow(
+                            v.Location, v.Hostname, v.DeviceIp, v.VlanId, v.VlanName,
+                            v.SviIpAddress, v.SubnetMask, v.SviState, v.GatewayVip, v.DhcpHelpers
+                        ));
+                    }
+                }
+                break;
+
+            case "capacity":
+                sb.AppendLine(string.Join(",", CapacityCols));
+                if (capacities != null)
+                {
+                    foreach (var c in capacities)
+                    {
+                        sb.AppendLine(CsvRow(
+                            c.Location, c.Hostname, c.DeviceIp, c.Model,
+                            c.TotalPhysicalPorts.ToString(), c.ConnectedUpPorts.ToString(),
+                            c.FreeDownPorts.ToString(), c.AdminDownPorts.ToString(),
+                            c.ErrDisabledPorts.ToString(), c.AccessPorts.ToString(),
+                            c.TrunkPorts.ToString(), c.RoutedPorts.ToString(),
+                            c.TotalSfps.ToString(), c.ActiveSfps.ToString(), c.UtilizationPercent
+                        ));
+                    }
+                }
+                break;
+
+            case "portchannels":
+                sb.AppendLine(string.Join(",", PortChannelCols));
+                if (portChannels != null)
+                {
+                    foreach (var pc in portChannels)
+                    {
+                        sb.AppendLine(CsvRow(
+                            pc.Location, pc.Hostname, pc.DeviceIp, pc.BundleId, pc.ProtocolMode,
+                            pc.Mode, pc.VlanId, pc.MemberPorts, pc.MemberCount.ToString(), pc.PeerHostname
+                        ));
+                    }
+                }
+                break;
+
+            case "audit":
+                sb.AppendLine(string.Join(",", AuditCols));
+                if (auditFindings != null)
+                {
+                    foreach (var a in auditFindings)
+                    {
+                        sb.AppendLine(CsvRow(
+                            a.Severity, a.Category, a.Hostname, a.DeviceIp, a.Target, a.Finding, a.Recommendation
                         ));
                     }
                 }

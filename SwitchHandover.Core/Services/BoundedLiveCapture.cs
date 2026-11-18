@@ -8,7 +8,7 @@ public sealed record CaptureOptions(int Workers = 5, int MaxHops = 8, int MaxDev
 public sealed record CaptureResult(List<string> Files, List<string> Errors);
 public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
 {
-    public static readonly string[] SwitchCommands = ["show version", "show inventory", "show idprom backplane", "show env power", "show environment", "show ip interface brief", "show interfaces status", "show cdp neighbors detail", "show running-config"];
+    public static readonly string[] SwitchCommands = ["show version", "show inventory", "show idprom backplane", "show env power", "show environment", "show vlan brief", "show ip interface brief", "show interfaces status", "show cdp neighbors detail", "show lldp neighbors detail", "show running-config"];
     public static readonly string[] ApCommands = ["show run", "show interfaces wired 0", "show inventory"];
     public async Task<CaptureResult> RunAsync(IEnumerable<string> seeds, DeviceCredentials credentials, string folder, CaptureOptions? options = null, Action<string>? log = null, CancellationToken token = default)
     {
@@ -58,17 +58,17 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
                 catch (Exception ex) when (!token.IsCancellationRequested) { errors.Add(target.Ip + ": " + ex.GetType().Name + ": " + ex.Message); }
             });
             var next = new List<(string Ip, bool IsAp)>();
-            foreach (var p in peers.OrderBy(p => p.Ip))
+            if (depth < options.MaxHops)
             {
-                if (seen.Contains(p.Ip))
-                    continue;
-                if (seen.Count >= options.MaxDevices)
+                foreach (var p in peers.OrderBy(p => p.Ip))
                 {
-                    errors.Add("Discovery device limit reached; additional peers skipped.");
-                    break;
-                }
-                if (depth < options.MaxHops)
-                {
+                    if (seen.Contains(p.Ip))
+                        continue;
+                    if (seen.Count >= options.MaxDevices)
+                    {
+                        errors.Add("Discovery device limit reached; additional peers skipped.");
+                        break;
+                    }
                     seen.Add(p.Ip);
                     next.Add(p);
                 }
@@ -102,7 +102,9 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
         {
             if (filter.Any(c => !char.IsDigit(c) && c != '.'))
                 throw new ArgumentException("Subnet filter must be IPv4 CIDR or numeric prefix.");
-            return address.StartsWith(filter, StringComparison.Ordinal);
+            return filter.EndsWith('.')
+                ? address.StartsWith(filter, StringComparison.Ordinal)
+                : address.Equals(filter, StringComparison.Ordinal) || address.StartsWith(filter + ".", StringComparison.Ordinal);
         }
         var parts = filter.Split('/');
         if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var network) || network.GetAddressBytes().Length != 4 || !int.TryParse(parts[1], out var prefix) || prefix is < 0 or > 32)

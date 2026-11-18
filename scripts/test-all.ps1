@@ -1,5 +1,6 @@
 param([ValidateSet('Debug','Release')][string]$Configuration='Release')
 $ErrorActionPreference='Stop'
+if($env:LOCALAPPDATA -and (Test-Path (Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\sdk'))){$env:DOTNET_ROOT=Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet';$env:PATH="$env:DOTNET_ROOT;$env:PATH"}
 $root=Split-Path -Parent $PSScriptRoot
 & (Join-Path $PSScriptRoot 'test-core.ps1') -Configuration $Configuration
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}

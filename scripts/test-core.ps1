@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($env:LOCALAPPDATA -and (Test-Path (Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\sdk'))) { $env:DOTNET_ROOT = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet'; $env:PATH = "$env:DOTNET_ROOT;$env:PATH" }
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'SwitchHandover.Tests/SwitchHandover.Tests.csproj'
 if (-not $ResultsDirectory) { $ResultsDirectory = Join-Path $root 'artifacts/core-tests' }

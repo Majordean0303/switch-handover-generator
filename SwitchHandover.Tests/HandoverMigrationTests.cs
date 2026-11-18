@@ -81,7 +81,17 @@ public class HandoverMigrationTests
         Assert.Null(Assert.Single(a.Graph.Nodes).Value.IpAddress);
         Assert.Contains(a.Notes, n => n.Contains("Conflicting"));
     }
-    [Theory][InlineData("192.0.2.3", "192.0.2.0/24", true)][InlineData("192.0.3.3", "192.0.2.0/24", false)][InlineData("192.0.2.3", "0.0.0.0/0", true)][InlineData("192.0.2.3", "192.0.2.3/32", true)][InlineData("192.0.2.4", "192.0.2.3/32", false)] public void Cidr_filter_checks_correct_bits(string ip, string filter, bool result) => Assert.Equal(result, BoundedLiveCapture.InScope(ip, filter));
+    [Theory]
+    [InlineData("192.0.2.3", "192.0.2.0/24", true)]
+    [InlineData("192.0.3.3", "192.0.2.0/24", false)]
+    [InlineData("192.0.2.3", "0.0.0.0/0", true)]
+    [InlineData("192.0.2.3", "192.0.2.3/32", true)]
+    [InlineData("192.0.2.4", "192.0.2.3/32", false)]
+    [InlineData("10.1.0.5", "10.1", true)]
+    [InlineData("10.10.0.5", "10.1", false)]
+    [InlineData("10.1.0.5", "10.1.", true)]
+    [InlineData("10.1.0.5", "10.1.0.5", true)]
+    public void Cidr_filter_checks_correct_bits(string ip, string filter, bool result) => Assert.Equal(result, BoundedLiveCapture.InScope(ip, filter));
     [Theory]
     [InlineData("192.0.2.0/33")]
     [InlineData("192.0.2.0/-1")]

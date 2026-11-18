@@ -15,7 +15,7 @@ public class SwitchHandoverParser
     public SwitchHandoverParser(string logText, string location = "Unknown", string locationType = "Unknown", string? mgmtVlan = null)
     {
         // Normalize: Strip ANSI codes, normalize line endings
-        string cleanedText = Regex.Replace(logText, @"\x1b\[[0-9;]*m", "");
+        string cleanedText = Regex.Replace(logText ?? "", @"\x1b\[[0-9;]*m", "");
         _logText = cleanedText.Replace("\r", "").Replace("\\", "");
         _location = location;
         _locationType = locationType;
@@ -27,28 +27,67 @@ public class SwitchHandoverParser
 
     private string ExtractHostname()
     {
-        var match = Regex.Match(_logText, @"^hostname\s+(\S+)", RegexOptions.Multiline);
-        return match.Success ? match.Groups[1].Value : "N/A";
+        var match = Regex.Match(_logText, @"^\s*hostname\s+(\S+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        if (match.Success) return match.Groups[1].Value.Trim();
+
+        var uptimeHost = Regex.Match(_logText, @"^\s*([A-Za-z0-9_.\-]+)\s+uptime is\b", RegexOptions.Multiline);
+        if (uptimeHost.Success)
+        {
+            string candidate = uptimeHost.Groups[1].Value.Trim();
+            if (!candidate.Equals("Switch", StringComparison.OrdinalIgnoreCase) &&
+                !candidate.Equals("System", StringComparison.OrdinalIgnoreCase) &&
+                !candidate.Equals("Router", StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
+        }
+
+        var promptMatch = Regex.Match(_logText, @"^\s*([A-Za-z0-9_.\-]+)[#>]\s*(?:show|sh|terminal|term)\b", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        if (promptMatch.Success) return promptMatch.Groups[1].Value.Trim();
+
+        return "N/A";
     }
 
     private string ExtractMgmtIp()
     {
-        string vlan;
+        // 1. Explicit management VLAN if provided
         if (!string.IsNullOrWhiteSpace(_mgmtVlan))
         {
-            vlan = $"Vlan{_mgmtVlan}";
-        }
-        else
-        {
-            var vlanMatch = Regex.Match(_logText, @"(?:snmp-server trap-source|ip radius source-interface)\s+(Vlan\d+)", RegexOptions.IgnoreCase);
-            vlan = vlanMatch.Success ? vlanMatch.Groups[1].Value : @"Vlan\d+";
+            string cleanVlan = Regex.Replace(_mgmtVlan.Trim(), @"^vlan\s*", "", RegexOptions.IgnoreCase);
+            string explicitIp = FindInterfaceIp($"Vlan{cleanVlan}");
+            if (explicitIp != "N/A") return explicitIp;
         }
 
-        var ipBlockMatch = Regex.Match(_logText, $@"^interface {vlan}\b(.*?)(?:^!|^interface)", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase);
-        if (ipBlockMatch.Success)
+        // 2. Source-interface hint from trap-source / radius / tacacs
+        var vlanMatch = Regex.Match(_logText, @"(?:snmp-server trap-source|ip radius source-interface|ip tacacs source-interface)\s+(\S+)", RegexOptions.IgnoreCase);
+        if (vlanMatch.Success)
         {
-            var ipMatch = Regex.Match(ipBlockMatch.Groups[1].Value, @"ip address\s+(\d+\.\d+\.\d+\.\d+)");
-            if (ipMatch.Success) return ipMatch.Groups[1].Value;
+            string hintedIp = FindInterfaceIp(vlanMatch.Groups[1].Value.Trim());
+            if (hintedIp != "N/A") return hintedIp;
+        }
+
+        // 3. Any interface Vlan<X> block with a valid IPv4 address
+        string anyVlanIp = FindInterfaceIp(@"Vlan\d+");
+        if (anyVlanIp != "N/A") return anyVlanIp;
+
+        // 4. Fallback to show ip interface brief (Vlan or Mgmt interfaces)
+        var briefMatch = Regex.Match(_logText, @"^(?:Vlan\d+|Mgmt\S*|GigabitEthernet0/0|Loopback0|BDI\d+)\s+(\d+\.\d+\.\d+\.\d+)\s+", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        if (briefMatch.Success) return briefMatch.Groups[1].Value.Trim();
+
+        // 5. Fallback to capture header (Device IP: x.x.x.x)
+        var headerMatch = Regex.Match(_logText, @"^\s*Device IP:\s*(\d+\.\d+\.\d+\.\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        if (headerMatch.Success) return headerMatch.Groups[1].Value.Trim();
+
+        return "N/A";
+    }
+
+    private string FindInterfaceIp(string interfacePattern)
+    {
+        var blocks = Regex.Matches(_logText, $@"^interface {interfacePattern}\b(.*?)(?=^!|^interface |\z)", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        foreach (Match block in blocks)
+        {
+            var ipMatch = Regex.Match(block.Groups[1].Value, @"^\s*ip address\s+(\d+\.\d+\.\d+\.\d+)\b", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            if (ipMatch.Success) return ipMatch.Groups[1].Value.Trim();
         }
         return "N/A";
     }
@@ -56,14 +95,58 @@ public class SwitchHandoverParser
     public static string NormalizeIntf(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return "";
-        string n = name.ToLowerInvariant();
+        string n = name.ToLowerInvariant().Trim();
         n = Regex.Replace(n, @"^switch\s+\d+\s*-\s*", ""); // Strip "Switch 1 - " if present in NAME
+        n = Regex.Replace(n, @"^hundredgige|^hun|^hu", "hu");
+        n = Regex.Replace(n, @"^fortygigabitethernet|^fo", "fo");
         n = Regex.Replace(n, @"^twentyfivegige|^twe", "twe");
         n = Regex.Replace(n, @"^tengigabitethernet|^ten|^te", "te");
+        n = Regex.Replace(n, @"^fivegigabitethernet|^fi", "fi");
+        n = Regex.Replace(n, @"^twogigabitethernet|^tw(?=\d|\s)", "tw");
+        n = Regex.Replace(n, @"^appgigabitethernet|^ap(?=\d|\s)", "ap");
         n = Regex.Replace(n, @"^gigabitethernet|^gig|^gi", "gig");
         n = Regex.Replace(n, @"^fastethernet|^fas|^fa", "fa");
-        n = Regex.Replace(n, @"^hundredgige|^hun|^hu", "hu");
+        n = Regex.Replace(n, @"^port-channel|^po", "po");
+        n = Regex.Replace(n, @"^ethernet|^eth", "eth");
         return Regex.Replace(n, @"\s+", "");
+    }
+
+    public static string FormatCleanPortName(string raw)
+    {
+        string clean = raw.Trim();
+        clean = Regex.Replace(clean, @"^HundredGigE", "Hu ", RegexOptions.IgnoreCase);
+        clean = Regex.Replace(clean, @"^FortyGigabitEthernet", "Fo ", RegexOptions.IgnoreCase);
+        clean = Regex.Replace(clean, @"^TwentyFiveGigE", "Twe ", RegexOptions.IgnoreCase);
+        clean = Regex.Replace(clean, @"^TenGigabitEthernet", "Te ", RegexOptions.IgnoreCase);
+        clean = Regex.Replace(clean, @"^FiveGigabitEthernet", "Fi ", RegexOptions.IgnoreCase);
+        clean = Regex.Replace(clean, @"^TwoGigabitEthernet", "Tw ", RegexOptions.IgnoreCase);
+        clean = Regex.Replace(clean, @"^AppGigabitEthernet", "Ap ", RegexOptions.IgnoreCase);
+        clean = Regex.Replace(clean, @"^GigabitEthernet", "Gig ", RegexOptions.IgnoreCase);
+        clean = Regex.Replace(clean, @"^FastEthernet", "Fa ", RegexOptions.IgnoreCase);
+        return Regex.Replace(clean, @"\s+", " ").Trim();
+    }
+
+    private sealed record StackTableRow(string SwitchId, bool IsActive, int Ports, string Model, string SwVersion, string BootMode);
+
+    private Dictionary<string, StackTableRow> ParseStackTable()
+    {
+        var table = new Dictionary<string, StackTableRow>(StringComparer.OrdinalIgnoreCase);
+        var matches = Regex.Matches(
+            _logText,
+            @"^\s*(\*)?\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+)(?:\s+\S+)?\s+(INSTALL|BUNDLE)\b",
+            RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+        foreach (Match m in matches)
+        {
+            string swId = m.Groups[2].Value.Trim();
+            bool isActive = m.Groups[1].Success && m.Groups[1].Value == "*";
+            int.TryParse(m.Groups[3].Value.Trim(), out int ports);
+            string model = m.Groups[4].Value.Trim();
+            string swVer = m.Groups[5].Value.Trim();
+            string mode = m.Groups[6].Value.Trim().ToUpperInvariant();
+            table[swId] = new StackTableRow(swId, isActive, ports, model, swVer, mode);
+        }
+        return table;
     }
 
     private List<SwitchDetails> ParseStackMembers()
@@ -71,7 +154,7 @@ public class SwitchHandoverParser
         var members = new List<SwitchDetails>();
         var seenSns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var pattern = @"Base Ethernet MAC Address\s*:\s*(?<mac>[\w:]+).*?Model Number\s*:\s*(?<model>\S+).*?System Serial Number\s*:\s*(?<sn>\S+)";
+        var pattern = @"Base Ethernet MAC Address\s*:\s*(?<mac>[\w:.]+).*?Model Number\s*:\s*(?<model>\S+).*?System Serial Number\s*:\s*(?<sn>\S+)";
         var matches = Regex.Matches(_logText, pattern, RegexOptions.Singleline | RegexOptions.IgnoreCase);
 
         foreach (Match match in matches)
@@ -92,8 +175,10 @@ public class SwitchHandoverParser
         if (members.Count == 0)
         {
             var sn = Regex.Match(_logText, @"System Serial Number\s*:\s*(\S+)");
-            var mac = Regex.Match(_logText, @"Base Ethernet MAC Address\s*:\s*([\w:]+)");
+            if (!sn.Success) sn = Regex.Match(_logText, @"Processor board ID\s+(\S+)");
+            var mac = Regex.Match(_logText, @"Base Ethernet MAC Address\s*:\s*([\w:.]+)");
             var model = Regex.Match(_logText, @"Model Number\s*:\s*(\S+)");
+            if (!model.Success) model = Regex.Match(_logText, @"^[Cc]isco\s+(\S+)\s+.*?processor", RegexOptions.Multiline);
 
             members.Add(new SwitchDetails
             {
@@ -107,14 +192,14 @@ public class SwitchHandoverParser
         return members;
     }
 
+    private static readonly Regex PhysicalIntfPattern = new(
+        @"^(?:HundredGigE|FortyGigabitEthernet|TwentyFiveGigE|TenGigabitEthernet|FiveGigabitEthernet|TwoGigabitEthernet|AppGigabitEthernet|GigabitEthernet|FastEthernet|Hun|Hu|Fo|Twe|Tw|Ten|Te|Fi|Ap|Gig|Gi|Fas|Fa)\s*(\d+)/\d+(?:/\d+)?$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private Dictionary<string, int> CountAllPortsBySwitch()
     {
         var portCounts = new Dictionary<string, int>();
         var seenPorts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        var physicalIntfPattern = new Regex(
-            @"^(?:GigabitEthernet|TenGigabitEthernet|FastEthernet|TwentyFiveGigE|HundredGigE|Gig|Te|Fa|Twe|Hu)(\d+)/\d+/\d+",
-            RegexOptions.IgnoreCase);
 
         var blocks = Regex.Split(_logText, @"^interface ", RegexOptions.Multiline);
         for (int i = 1; i < blocks.Length; i++)
@@ -123,12 +208,31 @@ public class SwitchHandoverParser
             var lines = block.Split('\n');
             string name = lines[0].Trim();
 
-            var match = physicalIntfPattern.Match(name);
+            var match = PhysicalIntfPattern.Match(name);
             if (match.Success)
             {
-                if (seenPorts.Add(name))
+                string norm = NormalizeIntf(name);
+                if (seenPorts.Add(norm))
                 {
-                    string switchId = match.Groups[1].Value;
+                    // For 2-tuple interfaces like Gi0/1, assign to Switch 1
+                    string rawId = match.Groups[1].Value;
+                    string switchId = rawId == "0" ? "1" : rawId;
+                    portCounts[switchId] = portCounts.GetValueOrDefault(switchId, 0) + 1;
+                }
+            }
+        }
+
+        // Fallback to show ip interface brief / show interfaces status if running-config interfaces weren't present
+        if (portCounts.Count == 0)
+        {
+            foreach (Match m in Regex.Matches(_logText, @"^([A-Za-z]+\d+/\d+(?:/\d+)?)\s+", RegexOptions.Multiline))
+            {
+                string name = m.Groups[1].Value.Trim();
+                var pm = PhysicalIntfPattern.Match(name);
+                if (pm.Success && seenPorts.Add(NormalizeIntf(name)))
+                {
+                    string rawId = pm.Groups[1].Value;
+                    string switchId = rawId == "0" ? "1" : rawId;
                     portCounts[switchId] = portCounts.GetValueOrDefault(switchId, 0) + 1;
                 }
             }
@@ -167,7 +271,8 @@ public class SwitchHandoverParser
     {
         var portCounts = CountAllPortsBySwitch();
         var psCounts = CountActivePowerSupplies();
-        bool isL3 = Regex.IsMatch(_logText, @"^ip routing", RegexOptions.Multiline);
+        var stackTable = ParseStackTable();
+        bool isL3 = Regex.IsMatch(_logText, @"^ip routing\b", RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
         var uptimeAnchor = Regex.Match(_logText, @"uptime is");
         string firmwareVersion = "N/A";
@@ -189,13 +294,18 @@ public class SwitchHandoverParser
             if (fwMatch.Success) firmwareVersion = fwMatch.Groups[1].Value;
         }
 
-        var uptimeMatch = Regex.Match(_logText, @"uptime is\s+(.*?)(?:\r|\n)");
+        var uptimeMatch = Regex.Match(_logText, @"uptime is\s+(.*?)(?:\r|\n|$)");
         var gwMatch = Regex.Match(_logText, @"ip default-gateway (\d+\.\d+\.\d+\.\d+)");
+        if (!gwMatch.Success)
+        {
+            gwMatch = Regex.Match(_logText, @"ip route 0\.0\.0\.0 0\.0\.0\.0 (?:\S+\s+)?(\d+\.\d+\.\d+\.\d+)");
+        }
 
         var ntpServers = new List<string>();
-        foreach (Match m in Regex.Matches(_logText, @"^ntp server (\d+\.\d+\.\d+\.\d+)", RegexOptions.Multiline))
+        foreach (Match m in Regex.Matches(_logText, @"^ntp server (?:\S+\s+)?(\d+\.\d+\.\d+\.\d+)", RegexOptions.Multiline))
         {
-            ntpServers.Add(m.Groups[1].Value);
+            if (!ntpServers.Contains(m.Groups[1].Value))
+                ntpServers.Add(m.Groups[1].Value);
         }
 
         var stackMembers = ParseStackMembers();
@@ -206,8 +316,20 @@ public class SwitchHandoverParser
             var swNumMatch = Regex.Match(member.StackMember, @"\d+");
             string sId = swNumMatch.Success ? swNumMatch.Value : "1";
 
+            stackTable.TryGetValue(sId, out var row);
             int totalPorts = portCounts.GetValueOrDefault(sId, 0);
+            if (row is not null && row.Ports > totalPorts)
+            {
+                totalPorts = row.Ports;
+            }
+
             int psCount = psCounts.GetValueOrDefault(sId, 0);
+            string stackRole = stackMembers.Count == 1
+                ? "Standalone"
+                : (row?.IsActive == true ? "Active" : "Member");
+            string bootMode = row?.BootMode ?? "N/A";
+            string model = member.Model != "N/A" ? member.Model : (row?.Model ?? "N/A");
+            string fw = firmwareVersion != "N/A" ? firmwareVersion : (row?.SwVersion ?? "N/A");
 
             results.Add(new SwitchDetails
             {
@@ -215,12 +337,14 @@ public class SwitchHandoverParser
                 LocationType = _locationType,
                 Hostname = _hostname,
                 StackMember = member.StackMember,
+                StackRole = stackRole,
                 IpAddress = _mgmtIp,
                 DeviceType = isL3 ? "L3 / Core Switch" : "L2 / Access Switch",
                 Make = "Cisco",
-                Model = member.Model,
+                Model = model,
                 SrNo = member.SrNo,
-                FirmwareVersion = firmwareVersion,
+                FirmwareVersion = fw,
+                BootMode = bootMode,
                 Uptime = uptimeMatch.Success ? uptimeMatch.Groups[1].Value.Trim() : "N/A",
                 TotalPorts = totalPorts.ToString(),
                 MacAddress = member.MacAddress,
@@ -241,7 +365,7 @@ public class SwitchHandoverParser
         foreach (var block in cdpBlocks)
         {
             var deviceMatch = Regex.Match(block, @"Device ID:\s*(\S+)");
-            var ipMatch = Regex.Match(block, @"IP address:\s*([\d\.]+)");
+            var ipMatch = Regex.Match(block, @"(?:IP|IPv4)\s+address:\s*([\d\.]+)", RegexOptions.IgnoreCase);
 
             if (deviceMatch.Success && ipMatch.Success)
             {
@@ -254,11 +378,91 @@ public class SwitchHandoverParser
         return neighborMap;
     }
 
+    private Dictionary<string, string> ExtractPortStates()
+    {
+        var portStates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (Match m in Regex.Matches(_logText, @"^([A-Za-z0-9/.\-]+)\s+(?:\S+)\s+(?:\w+)\s+(?:\w+)\s+(up|down|administratively down)", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+        {
+            portStates[NormalizeIntf(m.Groups[1].Value)] = m.Groups[2].Value.ToLowerInvariant();
+        }
+
+        foreach (Match m in Regex.Matches(_logText, @"^(\S+)\s+.*?\s+(connected|notconnect|disabled|err-disabled)\s+\S+", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+        {
+            string key = NormalizeIntf(m.Groups[1].Value);
+            string statusWord = m.Groups[2].Value.ToLowerInvariant();
+            portStates[key] = statusWord switch
+            {
+                "connected" => "up",
+                "disabled" => "administratively down",
+                "err-disabled" => "err-disabled",
+                _ => "down"
+            };
+        }
+
+        return portStates;
+    }
+
+    private static (string Mode, string VlanId) ParseVlanAndModeFromBlock(string block)
+    {
+        bool isTrunk = Regex.IsMatch(block, @"^\s*switchport mode trunk\b", RegexOptions.Multiline | RegexOptions.IgnoreCase) ||
+                       Regex.IsMatch(block, @"^\s*switchport trunk allowed vlan\b", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+        if (isTrunk)
+        {
+            var allowedParts = new List<string>();
+            foreach (Match m in Regex.Matches(block, @"^\s*switchport trunk allowed vlan\s+(?:add\s+)?([0-9,\-\s]+)", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+            {
+                string part = m.Groups[1].Value.Trim().Replace(" ", "");
+                if (!string.IsNullOrEmpty(part))
+                    allowedParts.Add(part);
+            }
+            string vlanId = allowedParts.Count > 0 ? string.Join(",", allowedParts) : "All";
+            return ("Trunk", vlanId);
+        }
+
+        var vlanMatch = Regex.Match(block, @"^\s*switchport access vlan\s+(\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        if (vlanMatch.Success)
+        {
+            return ("Access", vlanMatch.Groups[1].Value);
+        }
+
+        if (Regex.IsMatch(block, @"^\s*no switchport\b", RegexOptions.Multiline | RegexOptions.IgnoreCase) ||
+            Regex.IsMatch(block, @"^\s*ip address\s+\d+\.\d+\.\d+\.\d+", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+        {
+            return ("Routed / L3", "-");
+        }
+
+        return ("Access", "1");
+    }
+
     public List<PortMapping> ParsePortMapping(bool returnAll = false)
     {
         var ports = new Dictionary<string, PortMapping>(StringComparer.OrdinalIgnoreCase);
+        var portChannelSettings = new Dictionary<string, (string Mode, string VlanId, string Description)>(StringComparer.OrdinalIgnoreCase);
+        bool isL3Device = Regex.IsMatch(_logText, @"^ip routing\b", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        string deviceRole = isL3Device ? "Core" : "Access";
+
         var blocks = Regex.Split(_logText, @"^interface ", RegexOptions.Multiline);
 
+        // Pass 1: Collect Port-channel logical definitions
+        for (int i = 1; i < blocks.Length; i++)
+        {
+            string block = blocks[i].Trim();
+            var lines = block.Split('\n');
+            string raw = lines[0].Trim();
+            var poMatch = Regex.Match(raw, @"^Port-channel\s*(\d+)$", RegexOptions.IgnoreCase);
+            if (poMatch.Success)
+            {
+                string poId = poMatch.Groups[1].Value;
+                var (poMode, poVlan) = ParseVlanAndModeFromBlock(block);
+                var descM = Regex.Match(block, @"^\s*description\s+(.*)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                string poDesc = descM.Success ? descM.Groups[1].Value.Trim() : "";
+                portChannelSettings[poId] = (poMode, poVlan, poDesc);
+            }
+        }
+
+        // Pass 2: Collect physical interfaces from running-config
         for (int i = 1; i < blocks.Length; i++)
         {
             string block = blocks[i].Trim();
@@ -268,7 +472,10 @@ public class SwitchHandoverParser
             if (raw.Contains("Vlan", StringComparison.OrdinalIgnoreCase) ||
                 raw.Contains("Loopback", StringComparison.OrdinalIgnoreCase) ||
                 raw.Contains("Port-channel", StringComparison.OrdinalIgnoreCase) ||
-                raw.Contains("Null", StringComparison.OrdinalIgnoreCase))
+                raw.Contains("Null", StringComparison.OrdinalIgnoreCase) ||
+                raw.Contains("Tunnel", StringComparison.OrdinalIgnoreCase) ||
+                raw.Contains("BDI", StringComparison.OrdinalIgnoreCase) ||
+                raw.Contains("Nve", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -277,81 +484,171 @@ public class SwitchHandoverParser
             var descMatch = Regex.Match(block, @"^\s*description\s+(.*)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
             if (descMatch.Success) desc = descMatch.Groups[1].Value.Trim();
 
-            string mode = "Access";
-            string vlanId = "1";
+            var (mode, vlanId) = ParseVlanAndModeFromBlock(block);
 
-            if (Regex.IsMatch(block, @"^\s*switchport mode trunk", RegexOptions.Multiline | RegexOptions.IgnoreCase) ||
-                Regex.IsMatch(block, @"^\s*switchport trunk allowed vlan", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+            var voiceMatch = Regex.Match(block, @"^\s*switchport voice vlan\s+(\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            string voiceVlan = voiceMatch.Success ? voiceMatch.Groups[1].Value.Trim() : "-";
+
+            var cgMatch = Regex.Match(block, @"^\s*channel-group\s+(\d+)(?:\s+mode\s+(\S+))?", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            string portChannel = "-";
+            if (cgMatch.Success)
             {
-                mode = "Trunk";
-                vlanId = "All";
-            }
-            else
-            {
-                var vlanMatch = Regex.Match(block, @"^\s*switchport access vlan\s+(\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
-                if (vlanMatch.Success)
+                string cgId = cgMatch.Groups[1].Value.Trim();
+                string cgMode = cgMatch.Groups[2].Success ? cgMatch.Groups[2].Value.Trim() : "";
+                portChannel = string.IsNullOrEmpty(cgMode) ? $"Po{cgId}" : $"Po{cgId} ({cgMode})";
+
+                // Inherit Trunk/VLAN settings from Port-channel if member port didn't explicitly declare them
+                bool hasExplicitSwitchport = Regex.IsMatch(block, @"^\s*switchport\s+(?:mode|access|trunk)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                if (!hasExplicitSwitchport && portChannelSettings.TryGetValue(cgId, out var poConfig))
                 {
-                    vlanId = vlanMatch.Groups[1].Value;
-                }
-                else if (Regex.IsMatch(block, @"^\s*no switchport", RegexOptions.Multiline | RegexOptions.IgnoreCase))
-                {
-                    mode = "Routed / L3";
-                    vlanId = "-";
+                    mode = poConfig.Mode;
+                    vlanId = poConfig.VlanId;
+                    if (string.IsNullOrEmpty(desc) && !string.IsNullOrEmpty(poConfig.Description))
+                        desc = poConfig.Description;
                 }
             }
 
-            string clean = raw.Replace("TwentyFiveGigE", "Twe ", StringComparison.OrdinalIgnoreCase)
-                              .Replace("TenGigabitEthernet", "Te ", StringComparison.OrdinalIgnoreCase)
-                              .Replace("GigabitEthernet", "Gig ", StringComparison.OrdinalIgnoreCase)
-                              .Replace("FastEthernet", "Fa ", StringComparison.OrdinalIgnoreCase)
-                              .Replace("HundredGigE", "Hu ", StringComparison.OrdinalIgnoreCase);
-            clean = Regex.Replace(clean, @"\s+", " ").Trim();
+            var speedMatch = Regex.Match(block, @"^\s*speed\s+(\S+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            string speed = speedMatch.Success ? speedMatch.Groups[1].Value.Trim() : "auto";
 
+            var duplexMatch = Regex.Match(block, @"^\s*duplex\s+(\S+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            string duplex = duplexMatch.Success ? duplexMatch.Groups[1].Value.Trim() : "auto";
+
+            bool isShutdown = Regex.IsMatch(block, @"^\s*shutdown\b", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+            string clean = FormatCleanPortName(raw);
             string key = NormalizeIntf(raw);
 
             ports[key] = new PortMapping
             {
                 Location = _location,
                 LocationType = _locationType,
-                DeviceType = _logText.Contains("ip routing") ? "Core" : "Access",
+                DeviceType = deviceRole,
                 Hostname = _hostname,
                 DeviceIp = _mgmtIp,
                 PortNo = clean,
                 Description = desc,
                 Mode = mode,
                 VlanId = vlanId,
-                State = "-",
+                VoiceVlan = voiceVlan,
+                PortChannel = portChannel,
+                Speed = speed,
+                Duplex = duplex,
+                State = isShutdown ? "administratively down" : "-",
                 NeighbourHostname = "-",
                 NeighbourDeviceIp = "-",
                 NeighbourPortNo = "-"
             };
         }
 
-        // Port states
+        // Port states from show ip interface brief
         foreach (Match m in Regex.Matches(_logText, @"^([A-Za-z0-9/]+)\s+(?:\S+)\s+(?:\w+)\s+(?:\w+)\s+(up|down|administratively down)", RegexOptions.Multiline))
         {
-            string k = NormalizeIntf(m.Groups[1].Value);
-            if (ports.TryGetValue(k, out var p))
+            string rawPort = m.Groups[1].Value.Trim();
+            string k = NormalizeIntf(rawPort);
+            if (!ports.TryGetValue(k, out var p) && PhysicalIntfPattern.IsMatch(rawPort))
+            {
+                p = new PortMapping
+                {
+                    Location = _location,
+                    LocationType = _locationType,
+                    DeviceType = deviceRole,
+                    Hostname = _hostname,
+                    DeviceIp = _mgmtIp,
+                    PortNo = FormatCleanPortName(rawPort)
+                };
+                ports[k] = p;
+            }
+            if (p != null)
             {
                 p.State = m.Groups[2].Value;
             }
         }
 
-        foreach(Match m in Regex.Matches(_logText,@"^(\S+)\s+.*?\s+(connected|notconnect|disabled|err-disabled)\s+\S+",RegexOptions.Multiline|RegexOptions.IgnoreCase))
-            if(ports.TryGetValue(NormalizeIntf(m.Groups[1].Value),out var currentPort))currentPort.State=m.Groups[2].Value.ToLowerInvariant()=="connected"?"up":"down";
+        // Port states and extended attributes from show interfaces status
+        foreach (Match m in Regex.Matches(_logText, @"^(\S+)\s+(.*?)\s+(connected|notconnect|disabled|err-disabled)\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+(.*))?$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+        {
+            string rawPort = m.Groups[1].Value.Trim();
+            string k = NormalizeIntf(rawPort);
+            if (!ports.TryGetValue(k, out var currentPort) && PhysicalIntfPattern.IsMatch(rawPort))
+            {
+                currentPort = new PortMapping
+                {
+                    Location = _location,
+                    LocationType = _locationType,
+                    DeviceType = deviceRole,
+                    Hostname = _hostname,
+                    DeviceIp = _mgmtIp,
+                    PortNo = FormatCleanPortName(rawPort),
+                    Description = m.Groups[2].Value.Trim()
+                };
+                ports[k] = currentPort;
+            }
+
+            if (currentPort != null)
+            {
+                string statusWord = m.Groups[3].Value.ToLowerInvariant();
+                currentPort.State = statusWord switch
+                {
+                    "connected" => "up",
+                    "disabled" => "administratively down",
+                    "err-disabled" => "err-disabled",
+                    _ => "down"
+                };
+                string statusVlan = m.Groups[4].Value.Trim();
+                if (statusVlan.Equals("trunk", StringComparison.OrdinalIgnoreCase) && currentPort.Mode == "Access")
+                {
+                    currentPort.Mode = "Trunk";
+                    if (currentPort.VlanId == "1") currentPort.VlanId = "All";
+                }
+                else if (statusVlan.Equals("routed", StringComparison.OrdinalIgnoreCase))
+                {
+                    currentPort.Mode = "Routed / L3";
+                    currentPort.VlanId = "-";
+                }
+                else if (Regex.IsMatch(statusVlan, @"^\d+$") && currentPort.VlanId == "1")
+                {
+                    currentPort.VlanId = statusVlan;
+                }
+
+                currentPort.Duplex = m.Groups[5].Value.Trim();
+                currentPort.Speed = m.Groups[6].Value.Trim();
+                if (m.Groups[7].Success && !string.IsNullOrWhiteSpace(m.Groups[7].Value))
+                {
+                    currentPort.MediaType = m.Groups[7].Value.Trim();
+                }
+            }
+        }
+
+        // Simpler show interfaces status fallback when columns are truncated
+        foreach (Match m in Regex.Matches(_logText, @"^(\S+)\s+.*?\s+(connected|notconnect|disabled|err-disabled)\s+\S+", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+        {
+            if (ports.TryGetValue(NormalizeIntf(m.Groups[1].Value), out var currentPort) && currentPort.State == "-")
+            {
+                string statusWord = m.Groups[2].Value.ToLowerInvariant();
+                currentPort.State = statusWord switch
+                {
+                    "connected" => "up",
+                    "disabled" => "administratively down",
+                    "err-disabled" => "err-disabled",
+                    _ => "down"
+                };
+            }
+        }
 
         var cdpIpDict = ExtractCdpNeighborIps(_logText);
 
         var splitLines = _logText.Split('\n');
         bool inCdp = false;
         string prev = "";
-        var portPat = new Regex(@"\b(Gig|Gi|Te|Ten|Fa|Fas|Twe|Tw|Hu|Hun|Port|Eth|Ethernet)\s*\d+(?:/\d+)*", RegexOptions.IgnoreCase);
+        var portPat = new Regex(@"\b(HundredGigE|Hun|Hu|FortyGigabitEthernet|Fo|TwentyFiveGigE|Twe|Tw|TenGigabitEthernet|Ten|Te|FiveGigabitEthernet|Fi|AppGigabitEthernet|Ap|GigabitEthernet|Gig|Gi|FastEthernet|Fas|Fa|Port|Eth|Ethernet)\s*\d+(?:/\d+)*", RegexOptions.IgnoreCase);
 
         foreach (var line in splitLines)
         {
             if (line.Contains("Device ID") && line.Contains("Local Intrfce"))
             {
                 inCdp = true;
+                prev = "";
                 continue;
             }
             if (inCdp && (line.Contains("#") || line.Contains("Total") || line.Contains("====") || line.Contains("Command:")))
@@ -370,12 +667,23 @@ public class SwitchHandoverParser
                         string rawH = line.Substring(0, matches[0].Index).Trim();
                         string neighHost = string.IsNullOrEmpty(rawH) ? prev : rawH;
 
-                        p.NeighbourHostname = neighHost;
-                        p.NeighbourPortNo = matches[^1].Value.Trim();
-
-                        if (cdpIpDict.TryGetValue(neighHost, out var resolvedIp))
+                        if (!string.IsNullOrEmpty(neighHost))
                         {
-                            p.NeighbourDeviceIp = resolvedIp;
+                            p.NeighbourHostname = neighHost;
+                            if (matches.Count >= 2)
+                            {
+                                p.NeighbourPortNo = matches[^1].Value.Trim();
+                            }
+                            else
+                            {
+                                var tailTokens = line.Substring(matches[0].Index + matches[0].Length).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                                p.NeighbourPortNo = tailTokens.Length > 0 ? tailTokens[^1].Trim() : matches[0].Value.Trim();
+                            }
+
+                            if (cdpIpDict.TryGetValue(neighHost, out var resolvedIp))
+                            {
+                                p.NeighbourDeviceIp = resolvedIp;
+                            }
                         }
                     }
                 }
@@ -393,8 +701,39 @@ public class SwitchHandoverParser
             if (local.Success && ports.TryGetValue(NormalizeIntf(local.Groups[1].Value.Trim()), out var port))
             {
                 port.NeighbourHostname = host;
-                port.NeighbourPortNo = remote.Success ? remote.Groups[1].Value.Trim() : "-";
-                port.NeighbourDeviceIp = ip.Success ? ip.Groups[1].Value : "-";
+                port.NeighbourPortNo = remote.Success ? remote.Groups[1].Value.Trim() : port.NeighbourPortNo;
+                if (ip.Success)
+                {
+                    port.NeighbourDeviceIp = ip.Groups[1].Value;
+                }
+                else if (port.NeighbourDeviceIp == "-" && cdpIpDict.TryGetValue(host, out var dictIp))
+                {
+                    port.NeighbourDeviceIp = dictIp;
+                }
+            }
+        }
+
+        // LLDP detail fallback for non-Cisco or LLDP-only neighbors
+        foreach (var block in Regex.Split(_logText, @"Local Intf:\s*", RegexOptions.IgnoreCase).Skip(1))
+        {
+            var localIntf = block.Split(['\r', '\n'])[0].Trim();
+            string key = NormalizeIntf(localIntf);
+            if (!ports.TryGetValue(key, out var port) || port.NeighbourHostname != "-")
+                continue;
+
+            var sysName = Regex.Match(block, @"System Name:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            var chassisId = Regex.Match(block, @"Chassis id:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            var portId = Regex.Match(block, @"Port id:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            var mgmtIp = Regex.Match(block, @"(?:Management Address|IP)\s*:\s*(?:\r?\n\s*(?:IP:\s*)?)?((?:\d{1,3}\.){3}\d{1,3})", RegexOptions.IgnoreCase);
+
+            string host = sysName.Success ? sysName.Groups[1].Value.Trim() : (chassisId.Success ? chassisId.Groups[1].Value.Trim() : "");
+            if (!string.IsNullOrWhiteSpace(host) && !host.Equals("- not advertised", StringComparison.OrdinalIgnoreCase))
+            {
+                port.NeighbourHostname = host;
+                if (portId.Success && !portId.Groups[1].Value.Contains("not advertised", StringComparison.OrdinalIgnoreCase))
+                    port.NeighbourPortNo = portId.Groups[1].Value.Trim();
+                if (mgmtIp.Success)
+                    port.NeighbourDeviceIp = mgmtIp.Groups[1].Value.Trim();
             }
         }
 
@@ -409,12 +748,7 @@ public class SwitchHandoverParser
     public List<SfpInventory> ParseSfpInventory()
     {
         var sfps = new List<SfpInventory>();
-        var portStates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (Match m in Regex.Matches(_logText, @"^([A-Za-z0-9/]+)\s+(?:\S+)\s+(?:\w+)\s+(?:\w+)\s+(up|down|administratively down)", RegexOptions.Multiline))
-        {
-            portStates[NormalizeIntf(m.Groups[1].Value)] = m.Groups[2].Value.ToLowerInvariant();
-        }
+        var portStates = ExtractPortStates();
 
         string pattern = @"NAME:\s*""([^""]+)"",\s*DESCR:\s*""([^""]+)""(?:\r?\n)*PID:\s*([^,]*?)\s*,\s*VID:\s*([^,]*?)\s*,\s*SN:\s*(.*)";
         foreach (Match match in Regex.Matches(_logText, pattern, RegexOptions.IgnoreCase))
@@ -425,12 +759,12 @@ public class SwitchHandoverParser
             string sn = match.Groups[5].Value.Trim();
             if (string.IsNullOrWhiteSpace(sn)) sn = "N/A";
 
-            if (Regex.IsMatch(desc, @"(SFP|QSFP|XFP|Transceiver|GLC-|FET-|BIDI|10G|40G|100G|25G|CWDM|DWDM)", RegexOptions.IgnoreCase) ||
+            if (Regex.IsMatch(desc, @"(SFP|QSFP|XFP|Transceiver|GLC-|FET-|BIDI|10G|40G|100G|25G|CWDM|DWDM|1000Base)", RegexOptions.IgnoreCase) ||
                 Regex.IsMatch(pid, @"(SFP|QSFP|XFP|GLC-|FET-|BIDI|CWDM|DWDM)", RegexOptions.IgnoreCase))
             {
                 string k = NormalizeIntf(name);
                 string state = portStates.GetValueOrDefault(k, "unknown");
-                string inUse = state == "up" ? "Yes" : (state is "down" or "administratively down" ? "No" : "Unknown");
+                string inUse = state == "up" ? "Yes" : (state is "down" or "administratively down" or "err-disabled" ? "No" : "Unknown");
 
                 sfps.Add(new SfpInventory
                 {
@@ -448,5 +782,180 @@ public class SwitchHandoverParser
         }
 
         return sfps;
+    }
+
+    public List<VlanSummary> ParseVlans()
+    {
+        var vlans = new Dictionary<string, VlanSummary>(StringComparer.OrdinalIgnoreCase);
+
+        // 1. Parse L2 VLAN definitions in running-config
+        foreach (Match m in Regex.Matches(_logText, @"^vlan\s+(\d+)\s*\n((?:\s+.*\n?)*)", RegexOptions.Multiline))
+        {
+            string id = m.Groups[1].Value.Trim();
+            string body = m.Groups[2].Value;
+            var nameM = Regex.Match(body, @"^\s*name\s+(\S+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            vlans[id] = new VlanSummary
+            {
+                Location = _location,
+                Hostname = _hostname,
+                DeviceIp = _mgmtIp,
+                VlanId = id,
+                VlanName = nameM.Success ? nameM.Groups[1].Value.Trim() : $"VLAN{id.PadLeft(4, '0')}"
+            };
+        }
+
+        // 2. Parse show vlan brief lines if present
+        foreach (Match m in Regex.Matches(_logText, @"^\s*(\d+)\s+(\S+)\s+(?:active|act/unsup|suspended)\b", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+        {
+            string id = m.Groups[1].Value.Trim();
+            string name = m.Groups[2].Value.Trim();
+            if (!vlans.TryGetValue(id, out var v))
+            {
+                vlans[id] = new VlanSummary
+                {
+                    Location = _location,
+                    Hostname = _hostname,
+                    DeviceIp = _mgmtIp,
+                    VlanId = id,
+                    VlanName = name
+                };
+            }
+            else if (v.VlanName == "-" || v.VlanName.StartsWith("VLAN0"))
+            {
+                v.VlanName = name;
+            }
+        }
+
+        // 3. Parse SVI states from show ip interface brief
+        var sviStates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match m in Regex.Matches(_logText, @"^Vlan(\d+)\s+\S+\s+\w+\s+\w+\s+(up|down|administratively down)\s+(\S+)", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+        {
+            sviStates[m.Groups[1].Value.Trim()] = m.Groups[2].Value.Trim().ToLowerInvariant();
+        }
+
+        // 4. Parse interface Vlan<X> SVI blocks
+        var blocks = Regex.Matches(_logText, @"^interface Vlan(\d+)\b(.*?)(?=^!|^interface |\z)", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        foreach (Match b in blocks)
+        {
+            string id = b.Groups[1].Value.Trim();
+            string body = b.Groups[2].Value;
+
+            if (!vlans.TryGetValue(id, out var v))
+            {
+                v = new VlanSummary
+                {
+                    Location = _location,
+                    Hostname = _hostname,
+                    DeviceIp = _mgmtIp,
+                    VlanId = id,
+                    VlanName = $"VLAN{id.PadLeft(4, '0')}"
+                };
+                vlans[id] = v;
+            }
+
+            var descM = Regex.Match(body, @"^\s*description\s+(.*)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            if (descM.Success && (v.VlanName == "-" || v.VlanName.StartsWith("VLAN")))
+            {
+                v.VlanName = descM.Groups[1].Value.Trim();
+            }
+
+            var ipM = Regex.Match(body, @"^\s*ip address\s+(\d+\.\d+\.\d+\.\d+)\s+(\d+\.\d+\.\d+\.\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            if (ipM.Success)
+            {
+                v.SviIpAddress = ipM.Groups[1].Value.Trim();
+                v.SubnetMask = ipM.Groups[2].Value.Trim();
+            }
+
+            var helpers = Regex.Matches(body, @"^\s*ip helper-address\s+(\d+\.\d+\.\d+\.\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase)
+                               .Select(hm => hm.Groups[1].Value.Trim())
+                               .Distinct()
+                               .ToList();
+            if (helpers.Count > 0)
+            {
+                v.DhcpHelpers = string.Join(", ", helpers);
+            }
+
+            var vipM = Regex.Match(body, @"^\s*(?:standby|vrrp)(?:\s+\d+)?\s+ip\s+(\d+\.\d+\.\d+\.\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            if (vipM.Success)
+            {
+                v.GatewayVip = vipM.Groups[1].Value.Trim();
+            }
+
+            bool isShutdown = Regex.IsMatch(body, @"^\s*shutdown\b", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            v.SviState = sviStates.TryGetValue(id, out var st) ? st : (isShutdown ? "administratively down" : "up");
+        }
+
+        return vlans.Values
+                    .OrderBy(v => int.TryParse(v.VlanId, out int n) ? n : int.MaxValue)
+                    .ToList();
+    }
+
+    public List<PortChannelSummary> ParsePortChannels(IEnumerable<PortMapping>? allPorts = null)
+    {
+        var portList = (allPorts ?? ParsePortMapping(true)).ToList();
+        var bundles = new Dictionary<string, PortChannelSummary>(StringComparer.OrdinalIgnoreCase);
+
+        var blocks = Regex.Split(_logText, @"^interface ", RegexOptions.Multiline);
+        for (int i = 1; i < blocks.Length; i++)
+        {
+            string block = blocks[i].Trim();
+            string raw = block.Split('\n')[0].Trim();
+            var poMatch = Regex.Match(raw, @"^Port-channel\s*(\d+)$", RegexOptions.IgnoreCase);
+            if (poMatch.Success)
+            {
+                string id = poMatch.Groups[1].Value;
+                var (mode, vlanId) = ParseVlanAndModeFromBlock(block);
+                bundles[id] = new PortChannelSummary
+                {
+                    Location = _location,
+                    Hostname = _hostname,
+                    DeviceIp = _mgmtIp,
+                    BundleId = $"Po{id}",
+                    Mode = mode,
+                    VlanId = vlanId
+                };
+            }
+        }
+
+        foreach (var p in portList.Where(p => p.PortChannel != "-"))
+        {
+            var m = Regex.Match(p.PortChannel, @"^Po(\d+)(?:\s*\(([^)]+)\))?", RegexOptions.IgnoreCase);
+            if (!m.Success) continue;
+            string id = m.Groups[1].Value;
+            string proto = m.Groups[2].Success ? m.Groups[2].Value : "on";
+
+            if (!bundles.TryGetValue(id, out var summary))
+            {
+                summary = new PortChannelSummary
+                {
+                    Location = _location,
+                    Hostname = _hostname,
+                    DeviceIp = _mgmtIp,
+                    BundleId = $"Po{id}",
+                    Mode = p.Mode,
+                    VlanId = p.VlanId
+                };
+                bundles[id] = summary;
+            }
+
+            if (summary.ProtocolMode == "-")
+            {
+                summary.ProtocolMode = proto;
+            }
+
+            summary.MemberPorts = string.IsNullOrEmpty(summary.MemberPorts)
+                ? p.PortNo
+                : $"{summary.MemberPorts}, {p.PortNo}";
+            summary.MemberCount++;
+
+            if (summary.PeerHostname == "-" && p.NeighbourHostname != "-")
+            {
+                summary.PeerHostname = p.NeighbourHostname;
+            }
+        }
+
+        return bundles.Values
+                      .OrderBy(b => int.TryParse(b.BundleId.AsSpan(2), out int n) ? n : int.MaxValue)
+                      .ToList();
     }
 }
