@@ -32,12 +32,14 @@ Standalone single-file executables are self-contained and do not require a pre-i
 
 | Platform | Architecture | Package Type | How to Start |
 | :--- | :--- | :--- | :--- |
-| **Windows** | x64 (Standalone) | `SwitchHandover.Desktop.exe` | Launch directly from Explorer or command line. |
+| **Windows** | x64 (User Installer) | `SwitchHandoverGenerator_UserSetup_v2.0.0.exe` | Run installer (per-user, no administrator rights required). |
 | **Windows** | x64 (Portable Zip) | `SwitchHandoverGenerator-v2.0.0-win-x64.zip` | Extract archive and run `SwitchHandover.Desktop.exe`. |
+| **Windows** | x64 (Standalone) | `SwitchHandover.Desktop.exe` | Launch directly from Explorer or command line. |
 | **Linux** | x64 | Single-File Binary | Run `chmod +x SwitchHandover.Desktop && ./SwitchHandover.Desktop`. |
 | **macOS** | ARM64 (Apple Silicon) | Standalone Application | Extract and execute `./SwitchHandover.Desktop`. |
 
 > [!TIP]
+> - **Non-Admin Installation:** The Windows User Setup installer installs into `%LOCALAPPDATA%\Programs\SwitchHandoverGenerator` without triggering UAC administrator elevation prompts.
 > - **Display Scaling:** Press <kbd>Ctrl</kbd> + <kbd>+</kbd> or <kbd>Ctrl</kbd> + <kbd>-</kbd> to scale the interface, or <kbd>Ctrl</kbd> + <kbd>0</kbd> to reset.
 > - **Theme Synchronization:** Use the **Theme** button in the top toolbar to switch between Dark and Light modes.
 

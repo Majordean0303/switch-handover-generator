@@ -16,6 +16,7 @@
 - **Optical Transceiver Auditing:** Unified SFP detection across `show interfaces status` and `show interfaces transceiver`.
 
 ### Modern Desktop Experience & Architecture
+- **Windows User-Based Setup Installer:** Added Inno Setup 6 non-admin installer (`SwitchHandoverGenerator_UserSetup_v2.0.0.exe`) configuring per-user installation without requiring UAC elevation.
 - **Avalonia 11 Fluent UI:** Dark and light theme synchronization, high-DPI zoom controls, and responsive layouts.
 - **Table Structure & Alignment:** Left-aligned DataGrid columns and headers with user-resizable headers and gridlines.
 - **Drag-and-Drop Ingestion:** Direct loading of log files, folders, and `.zip` archives with decompression bomb safety guards.

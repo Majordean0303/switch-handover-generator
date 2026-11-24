@@ -22,28 +22,47 @@ $exeHash = if (Test-Path $exePath) { (Get-FileHash $exePath -Algorithm SHA256).H
 $zipBytes = (Get-Item $zipPath).Length
 $exeBytes = if (Test-Path $exePath) { (Get-Item $exePath).Length } else { 0 }
 
+$installerPath = Join-Path $pkgPath "SwitchHandoverGenerator_UserSetup_v$Version.exe"
+$installerHash = if (Test-Path $installerPath) { (Get-FileHash $installerPath -Algorithm SHA256).Hash } else { "" }
+$installerBytes = if (Test-Path $installerPath) { (Get-Item $installerPath).Length } else { 0 }
+
+$packagesList = @()
+
+if (Test-Path $installerPath) {
+    $packagesList += [ordered]@{
+        platform = "win-x64"
+        packageType = "installer"
+        filename = "SwitchHandoverGenerator_UserSetup_v$Version.exe"
+        sha256 = $installerHash
+        bytes = $installerBytes
+    }
+}
+
+$packagesList += [ordered]@{
+    platform = "win-x64"
+    packageType = "zip"
+    filename = "SwitchHandoverGenerator-v$Version-win-x64.zip"
+    sha256 = $zipHash
+    bytes = $zipBytes
+}
+
+if (Test-Path $exePath) {
+    $packagesList += [ordered]@{
+        platform = "win-x64"
+        packageType = "standalone"
+        filename = "SwitchHandover.Desktop.exe"
+        sha256 = $exeHash
+        bytes = $exeBytes
+    }
+}
+
 $manifest = [ordered]@{
     product = "Switch Handover Generator"
     version = $Version
     releaseDate = (Get-Date -Format 'yyyy-MM-dd')
     developer = "Yash Nalawde"
     repository = "https://github.com/Majordean0303/switch-handover-generator"
-    packages = @(
-        [ordered]@{
-            platform = "win-x64"
-            packageType = "zip"
-            filename = "SwitchHandoverGenerator-v$Version-win-x64.zip"
-            sha256 = $zipHash
-            bytes = $zipBytes
-        },
-        [ordered]@{
-            platform = "win-x64"
-            packageType = "exe"
-            filename = "SwitchHandover.Desktop.exe"
-            sha256 = $exeHash
-            bytes = $exeBytes
-        }
-    )
+    packages = $packagesList
 }
 
 $manifestJson = $manifest | ConvertTo-Json -Depth 5
