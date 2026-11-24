@@ -17,8 +17,8 @@ $violations = @()
 # Scan tracked files only
 $trackedFiles = & git -C $root ls-files
 foreach ($file in $trackedFiles) {
-    # Skip binary files or git metadata
-    if ($file -match '\.(png|jpg|jpeg|ico|dll|exe|pdb|zip|vsdx)$') { continue }
+    # Skip binary files, self, or git metadata
+    if ($file -match '\.(png|jpg|jpeg|ico|dll|exe|pdb|zip|vsdx)$' -or $file -eq 'scripts/audit-branding.ps1') { continue }
     $fullPath = Join-Path $root $file
     if (-not (Test-Path $fullPath)) { continue }
 
