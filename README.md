@@ -1,181 +1,196 @@
-# Switch Handover Generator 🚀
+# Switch Handover Generator
 
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-blue.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20|%20macOS%20|%20Linux-lightgrey.svg)](https://dotnet.microsoft.com/)
-[![UI](https://img.shields.io/badge/UI-Avalonia%2011%20Fluent-purple.svg)](https://avaloniaui.net/)
-[![Format](https://img.shields.io/badge/Export-Excel%20|%20CSV%20|%20Visio%20VSDX%20|%20ZIP-green.svg)](https://github.com/Majordean0303/switch-handover-generator)
+Parse Cisco Catalyst switch configurations, wireless AP operational logs, and live network discovery sessions into client-ready technical deliverables. Audit infrastructure health, verify interface evidence, trace multi-tier physical connections, and export presentation-grade Excel workbooks and Microsoft Visio diagrams.
 
-An enterprise-grade network engineering and documentation application built in **C# (.NET 10)** with **Avalonia UI (Cross-Platform Fluent Design)** and **System.CommandLine**. **Switch Handover Generator** automates parsing Cisco switch configurations, Cisco Catalyst 9100 AP operational logs, and live SSH network topologies to produce client-ready handover reports in formatted Excel (`.xlsx`), granular CSVs, reports bundle ZIPs, and interactive Microsoft Visio (`.vsdx`) topology diagrams.
-
----
-
-## ✨ Key Capabilities
-
-* **⚡ Bounded Live Network Discovery (SSH & CDP Traversal):**
-  * Explicit, safe SSH session management across Cisco Catalyst switches and access points.
-  * Configurable concurrency (1–32 bounded workers), hop depth limit, and 512-device discovery ceiling.
-  * Subnet CIDR boundary filtering (e.g. `10.1.0.0/16`) to strictly keep crawling within designated site limits.
-  * Automatically filters out VoIP phones (`CP-`, `SEP...`) and discovers Cisco Catalyst 9100 series Access Points.
-  * In-memory session credential handling without disk caching; supports graceful cancellation while keeping completed captures intact.
-* **📁 Offline Configuration Logs Parser:**
-  * High-speed parsing of PuTTY, SecureCRT, and raw CLI text logs.
-  * **Smart Stack Detection:** Extracts stack member IDs, roles (`Active`, `Member`, `Standalone`), boot mode (`INSTALL` vs `BUNDLE`), individual MAC addresses, serial numbers, and models (Catalyst 9200, 9300, 9500, 3850 series, etc.).
-  * **Layer 2 vs. Layer 3 Context:** Automatically detects Core/Distribution vs. Access roles based on active IP routing status.
-  * **CDP & LLDP Neighbor Mapping:** Parses both summary and detailed CDP & LLDP blocks to map local interfaces, remote hostnames, remote ports, and neighbor management IPs.
-  * **Extended Interface Attributes:** Captures actual trunk allowed VLANs, Voice VLANs, Port-Channel (`LACP`/`PAgP`) memberships, Speed/Duplex, and Media Type (`10GBASE-SR`, `10/100/1000BaseTX`, `QSFP-40G`).
-  * **Environmental & Power Supplies:** Scans operational logs for active/redundant power supply status and hardware health.
-* **🌐 VLAN & Layer-3 SVI Subnet Schedule:**
-  * Extracts Layer-2 VLAN IDs and names (`vlan` database & `show vlan brief`) alongside Layer-3 `interface Vlan` SVIs, subnet masks, SVI operational states, HSRP/VRRP Virtual IPs, and DHCP `ip helper-address` relays.
-* **📈 Port Capacity & Utilization Matrix:**
-  * Per-switch hardware utilization breakdown: Total Physical Ports, Connected (Up), Free (Down), Admin Down, Err-Disabled, Access/Trunk/Routed port counts, active vs. total SFPs, and overall port utilization percentage.
-* **🔗 Port-Channel (EtherChannel / LACP) Summary:**
-  * Maps logical `Port-channel` bundles (`Po10`) to member physical ports, aggregation protocol (`active`, `desirable`, `on`), trunk VLANs, and connected remote peer switches.
-* **🛡️ Handover Health & Readiness Audit:**
-  * Automated engineering audit flagging:
-    * **Single Active Power Supply** (`1 PSU` redundancy risk)
-    * **Unused Plugged SFPs** (`InUse == No` — reclaimable optical transceivers)
-    * **Err-Disabled & Half-Duplex Interfaces**
-    * **Unpruned Active Trunks** (`VLAN == All`)
-    * **Missing NTP Server or Default Gateway**
-    * **Legacy `BUNDLE` Boot Mode**
-    * **Uncaptured CDP/LLDP Neighbor Devices**
-* **🗺️ Interactive Topology Visualizer & Visio (`.vsdx`) Export:**
-  * Interactive canvas with draggable device nodes organized into hierarchical tiers (Core, Access, APs, External).
-  * Direct export to Microsoft Visio (`.vsdx`) based on the canvas layout snapshot using validated OpenXML packaging.
-  * Physical-wire links preserving port labels, Port-Channel groupings, and media types without fabricating unobserved connections.
-* **💎 SFP Optics & Wireless AP Inventory:**
-  * Optical transceiver inventory (100G, 40G, 25G, 10G SFP+, 1G SFP) with PID, serial numbers, and In-Use vs. Plugged operational status across both `show ip interface brief` and `show interfaces status`.
-  * Dedicated Cisco Catalyst 9100 series Access Point configuration parser extracting hostname, IP, MAC, model, serial number, software version, uptime, and default gateway.
-* **🗜️ Complete ZIP Archive Support (Input & Export):**
-  * Direct ingestion of `.zip` archives (e.g. from *Bulk Switch Backup*) without manual file extraction, plus drag-and-drop support.
-  * Built-in safety limits (1,000 files, 128 MiB per file / 512 MiB total) to guard against decompression bombs.
-  * **One-Click Reports Bundle (.zip):** Exports the Complete Handover Excel workbook and all 8 CSV reports in a single package.
-  * **Captured Logs Backup (.zip):** Instantly bundles raw show command outputs from live discovery as a timestamped ZIP archive.
-* **📊 Multi-Sheet Excel & Granular CSV Export:**
-  * Generates auto-styled Excel (`.xlsx`) workbooks with corporate headers, zebra striping, and auto-fitted columns.
-  * Instant CSV exports for *Switch Details*, *Port Mapping*, *SFP Inventory*, *Complete Port Config*, *VLAN & Subnets*, *Port Capacity*, *Port-Channels*, and *Health Audit*.
-* **💻 Headless CLI (`SwitchHandover.Cli`):**
-  * Fully automatable command-line interface for CI/CD, batch processing, and scheduled network audits.
-  * Accepts single files, directories, and ZIP archives with flags for location metadata, VLAN filtering, and all export formats.
-* **🎨 Modern Cross-Platform Fluent UI (`SwitchHandover.Desktop`):**
-  * Native rendering across Windows, macOS, and Linux using Avalonia 11 Fluent Theme.
-  * Instant Light and Dark theme switching, drag-and-drop file/ZIP loading, seed IP file import, and UI display scaling (`Ctrl +` / `Ctrl -` / `Ctrl 0`).
+[![Version](https://img.shields.io/badge/version-2.0.0-0078D4.svg)](CHANGELOG.md)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555555.svg)](#download)
+[![Runtime](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
+[![License](https://img.shields.io/badge/license-MIT-brightgreen.svg)](LICENSE.md)
+[![Developer](https://img.shields.io/badge/developer-Yash%20Nalawde-blue.svg)](#support-and-license)
 
 ---
 
-## 🛠️ Technology Stack
+[Download](#download) · [Quickstart](#quickstart) · [Commands](#what-to-capture) · [Diagnostics](#diagnostics-and-scoring) · [Deliverables](#deliverables) · [CLI Usage](#headless-cli-reference) · [Changelog](CHANGELOG.md)
 
-* **Runtime & Framework:** .NET 10.0 (C# 13)
-* **Desktop UI:** [Avalonia UI 11](https://avaloniaui.net/) — Cross-platform Fluent Design
-* **CLI:** Portable C# .NET 10 console application
-* **Topology Engine & Visio Export:** OpenXml Visio generator (`Topology/VisioCreator.*`)
-* **Excel Reporting:** [ClosedXML](https://github.com/ClosedXML/ClosedXML)
-* **SSH Networking:** [SSH.NET](https://github.com/sshnet/SSH.NET)
-* **Testing:** xUnit (`SwitchHandover.Tests`) & Skia Headless UI Testing (`SwitchHandover.UiTests`)
-* **Legacy Reference:** WPF-UI (.NET 8) preserved in `SwitchHandover.App` / `SwitchHandoverGenerator.LegacyWpf.sln`
+<a id="changelog"></a>
+
+> [!NOTE]
+> **What's New in v2.0.0**
+> - **Four New Handover Intelligence Engines:** Added Layer-3 SVI Subnet Schedules, Port Capacity Utilization Matrices, Port-Channel (LACP) Summaries, and Automated Infrastructure Health Audits.
+> - **Complete 8-Sheet Excel & Granular CSVs:** Enhanced workbook generation with left-aligned tables, zebra striping, and auto-filters across all sheets.
+> - **Refined Table Alignment:** DataGrid column headers and cells now use structured left alignment, user-resizable columns, and unified gridlines.
+> - **ZIP Archive Ingestion & One-Click Bundles:** Drag-and-drop support for `.zip` archives with decompression safety limits and instant report bundling.
+> - [View complete changes in the Changelog](CHANGELOG.md)
 
 ---
 
-## 💻 Recommended Cisco CLI Commands
+<a id="download"></a>
 
-When capturing configuration logs via PuTTY or SecureCRT for offline analysis, ensure the session includes the following commands:
+## Download
+
+Standalone single-file executables are self-contained and do not require a pre-installed .NET runtime.
+
+| Platform | Architecture | Package Type | How to Start |
+| :--- | :--- | :--- | :--- |
+| **Windows** | x64 (Standalone) | `SwitchHandover.Desktop.exe` | Launch directly from Explorer or command line. |
+| **Windows** | x64 (Portable Zip) | `SwitchHandoverGenerator-v2.0.0-win-x64.zip` | Extract archive and run `SwitchHandover.Desktop.exe`. |
+| **Linux** | x64 | Single-File Binary | Run `chmod +x SwitchHandover.Desktop && ./SwitchHandover.Desktop`. |
+| **macOS** | ARM64 (Apple Silicon) | Standalone Application | Extract and execute `./SwitchHandover.Desktop`. |
+
+> [!TIP]
+> - **Display Scaling:** Press <kbd>Ctrl</kbd> + <kbd>+</kbd> or <kbd>Ctrl</kbd> + <kbd>-</kbd> to scale the interface, or <kbd>Ctrl</kbd> + <kbd>0</kbd> to reset.
+> - **Theme Synchronization:** Use the **Theme** button in the top toolbar to switch between Dark and Light modes.
+
+---
+
+<a id="quickstart"></a>
+
+## Quickstart
+
+```
+  ┌──────────────────┐      ┌──────────────────┐      ┌──────────────────┐
+  │  1. Ingestion    │ ───► │  2. Analysis     │ ───► │  3. Deliverable  │
+  │  Logs, ZIPs, SSH │      │  Rules & Audits  │      │  XLSX, VSDX, ZIP │
+  └──────────────────┘      └──────────────────┘      └──────────────────┘
+```
+
+1. **Ingest Evidence:** Drag and drop PuTTY/SecureCRT text logs, a folder of configuration files, or a `.zip` backup into the source input box.
+2. **Execute Analysis:** Set the Site name (e.g., `HQ-DataCenter`) and click **Analyze captures**. The engine parses inventories, links, VLANs, and hardware optics.
+3. **Inspect Diagnostics:** Navigate across the 8 data tables (**Devices**, **Neighbor ports**, **SFP inventory**, **Complete port config**, **VLANs & Subnets**, **Port capacity**, **Port-Channels**, **Health audit**) or drag nodes in the interactive **Topology** canvas.
+4. **Export Handover:** Click **Excel** for the comprehensive workbook, **Visio** for Microsoft Visio (`.vsdx`) diagrams, or **Report ZIP** for the complete deliverable archive.
+
+---
+
+<a id="what-to-capture"></a>
+
+## What to capture
+
+The parser extracts operational telemetry without requiring write access or intrusive commands.
+
+| Target Family | Profile Role | Baseline Commands | Primary Telemetry Extracted |
+| :--- | :--- | :--- | :--- |
+| **Cisco Catalyst Switches** | Core, Distribution, Access | 11 | Stack inventory, power supply redundancy, transceiver PIDs/serials, VLAN SVIs, Port-Channels, CDP/LLDP neighbors |
+| **Cisco Catalyst APs** | 9100 Series Wireless APs | 3 | Device hostname, operational IP, MAC address, serial number, firmware version, and default gateway |
 
 ```text
-terminal length 0
-show version
-show inventory
-show running-config
-show ip interface brief
-show interfaces status
-show cdp neighbors detail
-show lldp neighbors detail
-show interfaces transceiver
-show environment all       (or 'show env power')
+CORE-01# show version
+Cisco IOS XE Software, Version 17.09.04a
+Model Number                    : C9300-48UXM
+System Serial Number            : FCW2438L0AA
+
+CORE-01# show inventory
+NAME: "c9300 Stack", DESCR: "c9300 Stack"
+PID: C9300-48UXM       , VID: V02  , SN: FCW2438L0AA
+NAME: "TenGigabitEthernet1/1/1", DESCR: "SFP-10G-SR"
+PID: SFP-10G-SR        , VID: V01  , SN: ONS194200AA
+
+CORE-01# show cdp neighbors detail
+Device ID: ACCESS-01.corp
+Entry address(es):
+  IP address: 10.10.20.12
+Platform: cisco C9200L-48P-4G,  Capabilities: Switch IGMP
+Interface: TenGigabitEthernet1/1/1,  Port ID (outgoing port): TenGigabitEthernet1/0/1
 ```
+
+> [!IMPORTANT]
+> Always retain standard command headers, prompts, and unmodified terminal output. Preserving command banners ensures multi-stage fallback logic can verify data integrity across diverse IOS and IOS-XE releases.
 
 ---
 
-## 🚀 Building & Running
+<a id="diagnostics-and-scoring"></a>
 
-### Prerequisites
-* [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-* Windows 10/11, macOS, or Linux
+## Diagnostics and scoring
 
-### 1. Build & Test via CLI
+### Port Utilization Metric
+
+Hardware port capacity is computed per physical switch unit:
+
+$$\text{Port Utilization} = \left( \frac{\text{Connected (Up) Ports}}{\text{Total Physical Ports}} \right) \times 100$$
+
+### Automated Health Audit Engine
+
+The built-in audit engine validates operational health across 5 core categories:
+
+| Category | Finding Trigger | Severity | Recommended Remediation |
+| :--- | :--- | :--- | :--- |
+| **Power** | Single active power supply detected (`1 PSU`) | Warning | Verify secondary PSU installation or dual feed redundancy |
+| **Optics** | Transceiver inserted in inactive port (`In Use == No`) | Info | Verify fiber link operational status or reclaim transceiver |
+| **Availability** | Interface in err-disabled or half-duplex state | Critical / Warning | Inspect BPDU guard, duplex negotiation, or link flaps |
+| **Security** | Active trunk allows all VLANs (`VLAN == All`) | Info | Restrict allowed VLAN list using trunk pruning |
+| **Configuration** | Missing NTP server, default gateway, or BUNDLE boot mode | Warning / Info | Configure NTP/gateway or migrate stack to INSTALL mode |
+
+---
+
+<a id="deliverables"></a>
+
+## Deliverables
+
+### Export Formats
+
+| Deliverable | Format | Target Audience | Primary Contents |
+| :--- | :--- | :--- | :--- |
+| **Complete Handover Workbook** | `.xlsx` | Network Engineering & Operations | 8 formatted worksheets with auto-filters and zebra styling |
+| **Granular Reports** | `.csv` | Automation & Asset Management | Export individual data tables (switches, ports, SFPs, audit) |
+| **Network Topology** | `.vsdx` | Architects & Documentation Teams | OpenXML Microsoft Visio diagram preserving canvas layout |
+| **Deliverable Bundle** | `.zip` | Project Handover Delivery | Complete package containing Excel workbook and all 8 CSVs |
+
+### Handover Workbook Sheets
+
+| Worksheet Name | Data Fields Included | Operational Purpose |
+| :--- | :--- | :--- |
+| **Switch Details** | Model, serial, MAC, firmware, uptime, power supplies | Physical and logical hardware inventory |
+| **Port Mapping** | Port, state, mode, VLAN, neighbor host/IP/port | Uplink verification and physical connectivity |
+| **SFP Inventory** | Interface, PID, transceiver serial, in-use status | Optical module tracking and reclaim audits |
+| **Complete Port Config** | Port status, speed, duplex, media type, description | Comprehensive interface operational baseline |
+| **VLAN & Subnets** | VLAN ID, name, SVI IP/mask, VIP, DHCP helpers | Layer-2 and Layer-3 subnet documentation |
+| **Port Capacity** | Up/down/err-disabled counts, access/trunk/routed, util % | Port utilization and site capacity planning |
+| **Port-Channels** | Bundle ID, protocol mode, member ports, trunk VLANs | Link aggregation and EtherChannel validation |
+| **Health Audit** | Severity, category, finding details, recommendation | Engineering readiness and configuration audit |
+
+---
+
+<a id="headless-cli-reference"></a>
+
+## Headless CLI reference
+
+The command-line interface (`SwitchHandover.Cli`) provides headless automation for scripts and CI/CD pipelines:
+
+| Option Flag | Description | Default / Example |
+| :--- | :--- | :--- |
+| `--input <path>` | Input log file, directory, or ZIP archive (repeatable) | `SwitchHandover.Tests/Fixtures/access.txt` |
+| `--location <name>` | Site location name (required) | `HQ-DataCenter` |
+| `--location-type <type>` | Location type category | `Branch` (options: `DC`, `DR`, `Vendor`) |
+| `--mgmt-vlan <id>` | Target management VLAN ID | Optional integer (e.g., `10`) |
+| `--excel <path>` | Standard 4-sheet Excel report | `artifacts/handover.xlsx` |
+| `--excel-full <path>` | Full 8-sheet Excel report | `artifacts/handover_full.xlsx` |
+| `--csv <path>` | Granular CSV report output | `artifacts/audit.csv` |
+| `--csv-kind <type>` | CSV report kind | `ports` (options: `switches`, `sfp`, `allports`, `vlans`, `capacity`, `portchannels`, `audit`) |
+| `--vsdx <path>` | Microsoft Visio network topology diagram | `artifacts/topology.vsdx` |
+| `--bundle <path>` | Complete report bundle ZIP package | `artifacts/bundle.zip` |
+| `--no-sfp` | Exclude SFP optical inventory from report | Flag |
+| `--no-all-ports` | Exclude complete port configuration from report | Flag |
+
 ```bash
-# Clone the repository
-git clone https://github.com/Majordean0303/switch-handover-generator.git
-cd switch-handover-generator
-
-# Run full test suite (core unit tests + UI smoke tests)
-dotnet test SwitchHandover.sln
-
-# Or execute the complete test pipeline via PowerShell
-powershell -ExecutionPolicy Bypass -File scripts/test-all.ps1
-```
-
-### 2. Launch the Desktop Application
-```bash
-dotnet run --project SwitchHandover.Desktop
-```
-
-### 3. Run the CLI
-```bash
-# Generate standard or full 8-sheet Excel report, specific CSVs, report bundle ZIP, and Visio topology diagram
+# Example: Generate complete 8-sheet Excel report, audit CSV, and Visio diagram
 dotnet run --project SwitchHandover.Cli -- \
-  --input SwitchHandover.Tests/Fixtures/access.txt \
+  --input "SwitchHandover.Tests/Fixtures/access.txt" \
   --location "HQ-DataCenter" \
   --location-type "DC" \
   --mgmt-vlan 10 \
-  --excel artifacts/handover.xlsx \
-  --excel-full artifacts/handover_full.xlsx \
-  --csv artifacts/audit.csv --csv-kind audit \
-  --vsdx artifacts/topology.vsdx
-```
-
-### 4. Publish Standalone Single-File Executable
-```powershell
-# Windows x64
-powershell -ExecutionPolicy Bypass -File scripts/package.ps1 -Runtime win-x64
-
-# Linux x64
-powershell -ExecutionPolicy Bypass -File scripts/package.ps1 -Runtime linux-x64
-
-# macOS ARM64 (Apple Silicon)
-powershell -ExecutionPolicy Bypass -File scripts/package.ps1 -Runtime osx-arm64
-```
-The published standalone executable will be generated at `artifacts/packages/<runtime>/`.
-
----
-
-## 📂 Project Structure
-
-```text
-switch-handover-generator/
-├── SwitchHandover.sln                         # Primary .NET 10 Solution
-├── SwitchHandover.Desktop/                    # Avalonia 11 Cross-Platform UI Application
-│   ├── MainWindow.axaml                       # Fluent AXAML views, report tabs, and topology canvas
-│   ├── MainViewModel.cs                       # Reactive ViewModel with search, capture, and export logic
-│   └── TopologyCanvas.cs                      # Interactive draggable 2D network diagram control
-├── SwitchHandover.Cli/                        # Headless Command-Line Interface
-├── SwitchHandover.Core/                       # Core Parsing and Reporting Engine Library
-│   ├── Models/                                # SwitchDetails, PortMapping, SfpInventory, VlanSummary, AuditFinding, etc.
-│   ├── Parsers/                               # SwitchHandoverParser, APHandoverParser
-│   └── Services/                              # BoundedLiveCapture, HandoverAnalysis, ZipArchiveService, Exporters
-├── Topology/                                  # Visio Diagram & Graph Engine
-│   ├── VisioCreator.Core/                     # Graph layout engine, tier assignment, node models
-│   └── VisioCreator.Export/                   # OpenXML VSDX generator with standard stencils
-├── SwitchHandover.Tests/                      # xUnit Core Unit Tests
-├── SwitchHandover.UiTests/                    # Skia Headless UI Integration Tests
-├── SwitchHandoverGenerator.LegacyWpf.sln      # Legacy WPF .NET 8 Reference Solution
-├── SwitchHandover.App/                        # Legacy WPF Windows-only Application
-├── docs/                                      # Topology provenance and architecture notes
-├── scripts/                                   # Build, test, and packaging PowerShell scripts
-└── README.md                                  # Application documentation
+  --excel-full "artifacts/handover_full.xlsx" \
+  --csv "artifacts/audit.csv" --csv-kind audit \
+  --vsdx "artifacts/topology.vsdx" \
+  --bundle "artifacts/reports.zip"
 ```
 
 ---
 
-## 👤 Author & Credits
+<a id="support-and-license"></a>
 
-* **Author:** Yash Nalawde ([@Majordean0303](https://github.com/Majordean0303))
+## Support and license
+
+Switch Handover Generator is developed and maintained by **Yash Nalawde**.
+
+- **Author:** Yash Nalawde ([@Majordean0303](https://github.com/Majordean0303))
+- **Repository:** [https://github.com/Majordean0303/switch-handover-generator](https://github.com/Majordean0303/switch-handover-generator)
+- **License:** [MIT License](LICENSE.md)

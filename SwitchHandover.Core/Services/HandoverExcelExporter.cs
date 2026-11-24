@@ -426,18 +426,47 @@ public static class HandoverExcelExporter
             var cell = ws.Cell(1, i + 1);
             cell.SetValue(headers[i]);
             cell.Style.Font.Bold = true;
-            cell.Style.Fill.BackgroundColor = XLColor.FromArgb(0xD3, 0xD3, 0xD3);
+            cell.Style.Font.FontColor = XLColor.FromArgb(0x1F, 0x24, 0x2E);
+            cell.Style.Fill.BackgroundColor = XLColor.FromArgb(0xEB, 0xF0, 0xF5);
+            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
             cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            cell.Style.Border.OutsideBorderColor = XLColor.FromArgb(0x8C, 0x8C, 0x8C);
         }
     }
 
     private static void FormatWorksheet(IXLWorksheet ws, int colCount, int lastRow)
     {
+        int safeLastRow = Math.Max(lastRow, 1);
+        var tableRange = ws.Range(1, 1, safeLastRow, colCount);
+
+        tableRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+        tableRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        tableRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+        tableRange.Style.Border.InsideBorderColor = XLColor.FromArgb(0xE2, 0xE8, 0xF0);
+        tableRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        tableRange.Style.Border.OutsideBorderColor = XLColor.FromArgb(0x8C, 0x8C, 0x8C);
+
+        ws.Row(1).Height = 26;
+
+        for (int r = 2; r <= lastRow; r++)
+        {
+            ws.Row(r).Height = 20;
+            if (r % 2 == 1)
+            {
+                ws.Range(r, 1, r, colCount).Style.Fill.BackgroundColor = XLColor.FromArgb(0xF8, 0xFA, 0xFC);
+            }
+        }
+
+        tableRange.SetAutoFilter();
+
         for (int i = 1; i <= colCount; i++)
         {
-            ws.Column(i).AdjustToContents(1, Math.Max(lastRow, 1));
-            if (ws.Column(i).Width < 15)
-                ws.Column(i).Width = 15;
+            ws.Column(i).AdjustToContents(1, safeLastRow);
+            if (ws.Column(i).Width < 14)
+                ws.Column(i).Width = 14;
+            else
+                ws.Column(i).Width += 3;
         }
     }
 }

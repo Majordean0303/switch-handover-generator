@@ -112,28 +112,44 @@
                    Margin="0,0,0,12" />
           <TabControl Grid.Row="1">
             <TabItem Header="Devices">
-              <DataGrid ItemsSource="{Binding Switches}" AutoGenerateColumns="True" IsReadOnly="True" />
+              <DataGrid ItemsSource="{Binding Switches}" AutoGenerateColumns="True" IsReadOnly="True"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
+                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
             </TabItem>
             <TabItem Header="Neighbor ports">
-              <DataGrid ItemsSource="{Binding Ports}" AutoGenerateColumns="True" IsReadOnly="True" />
+              <DataGrid ItemsSource="{Binding Ports}" AutoGenerateColumns="True" IsReadOnly="True"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
+                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
             </TabItem>
             <TabItem Header="SFP inventory">
-              <DataGrid ItemsSource="{Binding Sfps}" AutoGenerateColumns="True" IsReadOnly="True" />
+              <DataGrid ItemsSource="{Binding Sfps}" AutoGenerateColumns="True" IsReadOnly="True"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
+                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
             </TabItem>
             <TabItem Header="Complete port config">
-              <DataGrid ItemsSource="{Binding AllPorts}" AutoGenerateColumns="True" IsReadOnly="True" />
+              <DataGrid ItemsSource="{Binding AllPorts}" AutoGenerateColumns="True" IsReadOnly="True"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
+                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
             </TabItem>
             <TabItem Header="VLANs &amp; Subnets">
-              <DataGrid ItemsSource="{Binding Vlans}" AutoGenerateColumns="True" IsReadOnly="True" />
+              <DataGrid ItemsSource="{Binding Vlans}" AutoGenerateColumns="True" IsReadOnly="True"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
+                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
             </TabItem>
             <TabItem Header="Port capacity">
-              <DataGrid ItemsSource="{Binding Capacities}" AutoGenerateColumns="True" IsReadOnly="True" />
+              <DataGrid ItemsSource="{Binding Capacities}" AutoGenerateColumns="True" IsReadOnly="True"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
+                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
             </TabItem>
             <TabItem Header="Port-Channels">
-              <DataGrid ItemsSource="{Binding PortChannels}" AutoGenerateColumns="True" IsReadOnly="True" />
+              <DataGrid ItemsSource="{Binding PortChannels}" AutoGenerateColumns="True" IsReadOnly="True"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
+                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
             </TabItem>
             <TabItem Header="Health audit">
-              <DataGrid ItemsSource="{Binding AuditFindings}" AutoGenerateColumns="True" IsReadOnly="True" />
+              <DataGrid ItemsSource="{Binding AuditFindings}" AutoGenerateColumns="True" IsReadOnly="True"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
+                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
             </TabItem>
             <TabItem Header="Topology">
               <Grid RowDefinitions="Auto,*">
