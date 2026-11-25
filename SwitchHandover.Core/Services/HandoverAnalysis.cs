@@ -6,6 +6,8 @@ using VisioCreator.Core.Graph;
 using VisioCreator.Core.Layout;
 using VisioCreator.Core.Models;
 using VisioCreator.Core.Parsing;
+using VisioCreator.Core.Reconciliation;
+using VisioCreator.Core.Rules;
 using VisioCreator.Export;
 using VisioCreator.Export.Configuration;
 using VisioCreator.Export.DrawIo;
@@ -238,80 +240,110 @@ public sealed record HandoverAnalysis(
         vlans ??= [];
         portChannels ??= [];
 
-        var devices = new List<Device>();
-        foreach (var group in switches.Where(s => Known(s.Hostname)).GroupBy(s => HostKey.Of(s.Hostname)))
+        var backupList = backups?.ToList() ?? [];
+        List<Device> devices;
+        List<Link> wires;
+
+        if (backupList.Count > 0)
         {
-            var first = group.First();
-            var ips = group.Select(s => s.IpAddress).Where(ValidIp).Distinct().ToArray();
-            if (ips.Length > 1)
-                notes.Add("Conflicting management addresses: " + first.Hostname + "; topology leaves address unresolved.");
-            var role = InferDeviceRole(first.Hostname, first.DeviceType);
-            devices.Add(new()
+            var reconciled = new DataReconciler().Reconcile([], [], backupList, token);
+            // Supplement any standalone AP captures (which are parsed by APHandoverParser rather than ConfigParser)
+            foreach (var group in switches.Where(s => Known(s.Hostname)).GroupBy(s => HostKey.Of(s.Hostname)))
             {
-                Hostname = first.Hostname,
-                IpAddress = ips.Length == 1 ? ips[0] : null,
-                Model = first.Model,
-                DeviceType = first.DeviceType,
-                SerialNumber = Known(first.SrNo) ? first.SrNo : null,
-                SoftwareVersion = Known(first.FirmwareVersion) ? first.FirmwareVersion : null,
-                Location = first.Location,
-                Role = role,
-                IsAp = role == "AP",
-                StencilKey = role == "AP" ? "ap" : role == "Core" ? "core_switch" : "access_switch"
-            });
-        }
-        var wires = new List<Link>();
-        foreach (var p in ports.Where(p => Known(p.Hostname) && Known(p.NeighbourHostname)))
-        {
-            var link = new Link
-            {
-                Source = p.Hostname,
-                SourceInterface = Known(p.PortNo) ? PortKey.Normalize(p.PortNo) : "",
-                Destination = p.NeighbourHostname,
-                DestinationInterface = Known(p.NeighbourPortNo) ? PortKey.Normalize(p.NeighbourPortNo) : "",
-                MediaType = Known(p.MediaType) ? p.MediaType : null,
-                LinkSpeed = Known(p.Speed) ? p.Speed : null,
-                Description = Known(p.Description) ? p.Description : null
-            };
-            link.IsFiber = LinkMediaHelper.DetermineIsFiber(link);
-            wires.Add(link);
-        }
-        foreach (var backup in backups ?? [])
-        {
-            var device = devices.FirstOrDefault(d => HostKey.Same(d.Hostname, backup.Hostname));
-            if (device is not null)
-            {
-                device.PortChannels = backup.PortChannels.Select(p => new PortChannel { Id = p.Id, Mode = p.Mode, MemberPorts = p.MemberPorts.ToList() }).ToList();
+                if (reconciled.Devices.Any(d => HostKey.Same(d.Hostname, group.Key)))
+                    continue;
+                var first = group.First();
+                var ips = group.Select(s => s.IpAddress).Where(ValidIp).Distinct().ToArray();
+                var role = InferDeviceRole(first.Hostname, first.DeviceType);
+                reconciled.Devices.Add(new()
+                {
+                    Hostname = first.Hostname,
+                    IpAddress = ips.Length == 1 ? ips[0] : null,
+                    Model = first.Model,
+                    DeviceType = first.DeviceType,
+                    SerialNumber = Known(first.SrNo) ? first.SrNo : null,
+                    SoftwareVersion = Known(first.FirmwareVersion) ? first.FirmwareVersion : null,
+                    Location = first.Location,
+                    Role = role,
+                    IsAp = role == "AP",
+                    StencilKey = role == "AP" ? "ap" : role == "Core" ? "core_switch" : "access_switch"
+                });
             }
-            foreach (var neighbor in backup.Neighbors.Where(n => Known(n.RemoteHostname) && Known(backup.Hostname)))
+            new RuleEngine(RuleProfile.GetDefault()).ClassifyTopology(reconciled, token);
+            var capturedHosts = switches.Where(s => Known(s.Hostname))
+                .Select(s => HostKey.Of(s.Hostname))
+                .Concat(backupList.Where(b => Known(b.Hostname)).Select(b => HostKey.Of(b.Hostname)))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var d in reconciled.Devices)
+            {
+                if (!capturedHosts.Contains(HostKey.Of(d.Hostname)) && !d.IsAp && d.Role is not "AP" and not "Phone" and not "Printer")
+                    d.IsExternal = true;
+            }
+            devices = reconciled.Devices;
+            wires = reconciled.Links;
+            foreach (var err in reconciled.Errors)
+            {
+                if (!string.IsNullOrWhiteSpace(err.Message))
+                    notes.Add(err.Message);
+            }
+        }
+        else
+        {
+            devices = [];
+            wires = [];
+            foreach (var group in switches.Where(s => Known(s.Hostname)).GroupBy(s => HostKey.Of(s.Hostname)))
+            {
+                var first = group.First();
+                var ips = group.Select(s => s.IpAddress).Where(ValidIp).Distinct().ToArray();
+                if (ips.Length > 1)
+                    notes.Add("Conflicting management addresses: " + first.Hostname + "; topology leaves address unresolved.");
+                var role = InferDeviceRole(first.Hostname, first.DeviceType);
+                devices.Add(new()
+                {
+                    Hostname = first.Hostname,
+                    IpAddress = ips.Length == 1 ? ips[0] : null,
+                    Model = first.Model,
+                    DeviceType = first.DeviceType,
+                    SerialNumber = Known(first.SrNo) ? first.SrNo : null,
+                    SoftwareVersion = Known(first.FirmwareVersion) ? first.FirmwareVersion : null,
+                    Location = first.Location,
+                    Role = role,
+                    IsAp = role == "AP",
+                    StencilKey = role == "AP" ? "ap" : role == "Core" ? "core_switch" : "access_switch"
+                });
+            }
+            foreach (var p in ports.Where(p => Known(p.Hostname) && Known(p.NeighbourHostname)))
             {
                 var link = new Link
                 {
-                    Source = backup.Hostname,
-                    SourceInterface = PortKey.Normalize(neighbor.LocalPort),
-                    Destination = neighbor.RemoteHostname,
-                    DestinationInterface = PortKey.Normalize(neighbor.RemotePort)
+                    Source = p.Hostname,
+                    SourceInterface = Known(p.PortNo) ? PortKey.Normalize(p.PortNo) : "",
+                    Destination = p.NeighbourHostname,
+                    DestinationInterface = Known(p.NeighbourPortNo) ? PortKey.Normalize(p.NeighbourPortNo) : "",
+                    MediaType = Known(p.MediaType) ? p.MediaType : null,
+                    LinkSpeed = Known(p.Speed) ? p.Speed : null,
+                    Description = Known(p.Description) ? p.Description : null
                 };
                 link.IsFiber = LinkMediaHelper.DetermineIsFiber(link);
                 wires.Add(link);
             }
-        }
-        var neighborEvidence = ports.Where(p => Known(p.NeighbourHostname)).Select(p => (Host: p.NeighbourHostname, Ip: p.NeighbourDeviceIp)).Concat((backups ?? []).SelectMany(b => b.Neighbors).Where(n => Known(n.RemoteHostname)).Select(n => (Host: n.RemoteHostname, Ip: n.RemoteIp)));
-        foreach (var group in neighborEvidence.GroupBy(n => HostKey.Of(n.Host)))
-        {
-            if (devices.Any(d => HostKey.Same(d.Hostname, group.Key)))
-                continue;
-            var ips = group.Select(n => n.Ip).Where(ValidIp).Distinct().ToArray();
-            devices.Add(new()
+            foreach (var group in ports.Where(p => Known(p.NeighbourHostname)).GroupBy(p => HostKey.Of(p.NeighbourHostname)))
             {
-                Hostname = group.First().Host,
-                IpAddress = ips.Length == 1 ? ips[0] : null,
-                Role = "External",
-                IsExternal = true,
-                Tier = 5
-            });
-            if (ips.Length > 1)
-                notes.Add("Conflicting neighbor addresses: " + group.First().Host);
+                if (devices.Any(d => HostKey.Same(d.Hostname, group.Key)))
+                    continue;
+                var ips = group.Select(n => n.NeighbourDeviceIp).Where(ValidIp).Distinct().ToArray();
+                devices.Add(new()
+                {
+                    Hostname = group.First().NeighbourHostname,
+                    IpAddress = ips.Length == 1 ? ips[0] : null,
+                    Role = "External",
+                    IsExternal = true,
+                    Tier = 5
+                });
+                if (ips.Length > 1)
+                    notes.Add("Conflicting neighbor addresses: " + group.First().NeighbourHostname);
+            }
+            new RuleEngine(RuleProfile.GetDefault()).ClassifyTopology(new ReconciledTopology { Devices = devices, Links = wires }, token);
         }
         token.ThrowIfCancellationRequested();
         var graph = new GraphEngine().BuildGraph(devices, wires);

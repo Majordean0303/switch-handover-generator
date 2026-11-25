@@ -22,6 +22,12 @@ public class PortChannel
 
 public record Device
 {
+    public List<string> Evidence { get; set; } = [];
+    public void RecordEvidence(string source)
+    {
+        if (!Evidence.Contains(source, StringComparer.OrdinalIgnoreCase)) Evidence.Add(source);
+    }
+
     public string Hostname { get; set; } = string.Empty;
     public string? IpAddress { get; set; }
     public string? Model { get; set; }
@@ -33,6 +39,7 @@ public record Device
     public string? Vendor { get; set; }
     public string? Site { get; set; }
     public string Role { get; set; } = "Unknown";
+    public bool IsManualRole { get; set; }
 
     // New Module 3 properties
     public int Tier { get; set; }
@@ -60,12 +67,25 @@ public record Device
 
     public bool IsApDevice =>
         IsAp ||
-        Role == "AP" ||
+        Role is "AP" or "Campus AP" or "Access Point" ||
         StencilKey == "ap" ||
         (CdpCapability?.Contains("WLAN Access Point", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpCapability?.Contains("Access-Point", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpCapability?.Contains("Trans-Bridge", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpCapability?.Contains("WLAN", System.StringComparison.OrdinalIgnoreCase) == true) ||
         (Model?.Contains("AIR-", System.StringComparison.OrdinalIgnoreCase) == true) ||
         (Model?.Contains("C91", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpPlatform?.Contains("C91", System.StringComparison.OrdinalIgnoreCase) == true);
+        (Model?.Contains("CW91", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (Model?.Contains("Catalyst Wireless", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (Model?.Contains("Aironet", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (Model?.Contains("MR-", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("AIR-", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("C91", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("CW91", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("Catalyst Wireless", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("Aironet", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("MR-", System.StringComparison.OrdinalIgnoreCase) == true) ||
+        (!string.IsNullOrEmpty(Hostname) && System.Text.RegularExpressions.Regex.IsMatch(Hostname, @"(?i)RuckusAP|(?:^|[-_])(?:AP|WAP)(?:[-_\d]|$)|[-_](?:AP|WAP)\b|\b(?:AP|WAP)\d+"));
 }
 
 public enum LinkType
