@@ -19,8 +19,17 @@ public static class ZipArchiveService
     {
         ".exe", ".dll", ".bin", ".iso", ".zip", ".tar", ".gz", ".7z",
         ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".pdf",
-        ".doc", ".docx", ".xls", ".xlsx", ".csv", ".mp4", ".avi", ".pcap"
+        ".doc", ".docx", ".xls", ".xlsx", ".csv", ".mp4", ".avi", ".pcap",
+        ".json", ".xml", ".yaml", ".yml", ".md", ".db", ".sqlite", ".sqlite3", ".tmp", ".bak"
     };
+
+    private static bool IsHiddenOrMetadataDirectory(string directoryPath)
+    {
+        var name = Path.GetFileName(directoryPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        return name.StartsWith(".", StringComparison.Ordinal) ||
+               name.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("node_modules", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Checks if a given file path is a ZIP archive by extension or magic header bytes.
@@ -177,21 +186,32 @@ public static class ZipArchiveService
             token.ThrowIfCancellationRequested();
             if (Directory.Exists(path))
             {
-                foreach (var file in Directory.EnumerateFiles(path, "*.*", SearchOption.AllDirectories))
+                var stack = new Stack<string>();
+                stack.Push(path);
+                while (stack.Count > 0)
                 {
                     token.ThrowIfCancellationRequested();
-                    string ext = Path.GetExtension(file);
-                    if (ExcludedExtensions.Contains(ext))
-                        continue;
-
-                    if (ext.Equals(".zip", StringComparison.OrdinalIgnoreCase) || IsZipFile(file))
+                    var currentDir = stack.Pop();
+                    foreach (var subDir in Directory.EnumerateDirectories(currentDir))
                     {
-                        string subDir = Path.Combine(tempExtractionRoot, Path.GetFileNameWithoutExtension(file) + "_" + Guid.NewGuid().ToString("N")[..8]);
-                        resolved.AddRange(ExtractConfigsFromZip(file, subDir, log, token: token));
+                        token.ThrowIfCancellationRequested();
+                        if (!IsHiddenOrMetadataDirectory(subDir))
+                            stack.Push(subDir);
                     }
-                    else
+
+                    foreach (var file in Directory.EnumerateFiles(currentDir))
                     {
-                        resolved.Add(file);
+                        token.ThrowIfCancellationRequested();
+                        string ext = Path.GetExtension(file);
+                        if (ext.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string subDir = Path.Combine(tempExtractionRoot, Path.GetFileNameWithoutExtension(file) + "_" + Guid.NewGuid().ToString("N")[..8]);
+                            resolved.AddRange(ExtractConfigsFromZip(file, subDir, log, token: token));
+                        }
+                        else if (!ExcludedExtensions.Contains(ext) && !Path.GetFileName(file).StartsWith("._", StringComparison.Ordinal))
+                        {
+                            resolved.Add(file);
+                        }
                     }
                 }
             }

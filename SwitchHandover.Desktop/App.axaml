@@ -33,14 +33,18 @@
       <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
     </Style>
 
-    <Style Selector="TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-    </Style>
-
     <Style Selector="Button">
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Padding" Value="12,6" />
       <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}" />
     </Style>
 
     <Style Selector="TextBox">
@@ -54,11 +58,15 @@
       <Setter Property="CornerRadius" Value="6" />
     </Style>
 
-    <!-- Accent & Success Action Buttons -->
+    <!-- Accent, Success & Danger Action Buttons -->
     <Style Selector="Button.accent">
       <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.accent TextBlock, Button.accent ui|SymbolIcon">
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
     </Style>
     <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentFillColorSecondaryBrush}" />
@@ -72,10 +80,26 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="Button.success TextBlock, Button.success ui|SymbolIcon">
+      <Setter Property="TextElement.Foreground" Value="#FFFFFF" />
+    </Style>
     <Style Selector="Button.success:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#10B981" />
       <Setter Property="Foreground" Value="#FFFFFF" />
       <Setter Property="BorderBrush" Value="#059669" />
+    </Style>
+
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="#DC2626" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="BorderBrush" Value="#B91C1C" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#EF4444" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="BorderBrush" Value="#DC2626" />
     </Style>
 
     <!-- Horizontally Expanded Segmented Pill TabControl -->

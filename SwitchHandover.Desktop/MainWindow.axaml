@@ -394,7 +394,7 @@
                 <Border Width="8" Height="8" CornerRadius="4" Background="#10B981" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding Status}" VerticalAlignment="Center" FontSize="12"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                <Button Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" Padding="10,4" MinHeight="28" />
+                <Button Classes="danger" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" Padding="12,4" MinHeight="28" Cursor="Hand" />
               </StackPanel>
 
               <!-- All Output Export / Report Buttons -->

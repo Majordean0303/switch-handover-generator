@@ -155,7 +155,15 @@ public class SwitchHandoverParser
         var seenSns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var pattern = @"Base Ethernet MAC Address\s*:\s*(?<mac>[\w:.]+).*?Model Number\s*:\s*(?<model>\S+).*?System Serial Number\s*:\s*(?<sn>\S+)";
-        var matches = Regex.Matches(_logText, pattern, RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        MatchCollection matches;
+        try
+        {
+            matches = Regex.Matches(_logText, pattern, RegexOptions.Singleline | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return members;
+        }
 
         foreach (Match match in matches)
         {

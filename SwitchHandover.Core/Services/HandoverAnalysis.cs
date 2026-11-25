@@ -119,14 +119,19 @@ public sealed record HandoverAnalysis(
                 {
                     var parser = new SwitchHandoverParser(text, options.Location, options.LocationType, options.ManagementVlan);
                     switches.AddRange(parser.ParseSwitchDetails());
+                    token.ThrowIfCancellationRequested();
                     ports.AddRange(parser.ParsePortMapping());
+                    token.ThrowIfCancellationRequested();
                     if (options.IncludeSfps)
                         sfps.AddRange(parser.ParseSfpInventory());
+                    token.ThrowIfCancellationRequested();
                     var fileAllPorts = parser.ParsePortMapping(true);
                     if (options.IncludeAllPorts)
                         allPorts.AddRange(fileAllPorts);
+                    token.ThrowIfCancellationRequested();
                     vlans.AddRange(parser.ParseVlans());
                     portChannels.AddRange(parser.ParsePortChannels(fileAllPorts));
+                    token.ThrowIfCancellationRequested();
                     backups.Add(new ConfigParser().ParseText(text, Path.GetFileName(file)));
                 }
                 log?.Invoke($"Parsed ({index}/{files.Count}) {Path.GetFileName(file)}");
