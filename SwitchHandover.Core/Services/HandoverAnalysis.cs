@@ -109,13 +109,23 @@ public sealed record HandoverAnalysis(
             var backups = new List<ParsedBackup>();
 
             long totalBytes = 0;
+            const long maxFileBytes = 256L * 1024 * 1024;
+            const long maxTotalBytes = 2048L * 1024 * 1024;
             foreach (var file in files)
             {
                 token.ThrowIfCancellationRequested();
                 var info = new FileInfo(file);
                 totalBytes += info.Length;
-                if (info.Length > 128L * 1024 * 1024 || totalBytes > 512L * 1024 * 1024)
-                    throw new InvalidDataException("Capture size exceeds 128 MiB per file / 512 MiB total.");
+                if (info.Length > maxFileBytes)
+                {
+                    double fileMb = info.Length / (1024.0 * 1024.0);
+                    throw new InvalidDataException($"File '{Path.GetFileName(file)}' ({fileMb:F1} MiB) exceeds the 256 MiB per-file limit.");
+                }
+                if (totalBytes > maxTotalBytes)
+                {
+                    double totalGb = totalBytes / (1024.0 * 1024.0 * 1024.0);
+                    throw new InvalidDataException($"Total capture size ({totalGb:F2} GiB across {files.Count} files) exceeds the 2 GiB total limit. Clear unused folders or narrow the selection.");
+                }
             }
 
             var perFileResults = new FileParseOutput[files.Count];

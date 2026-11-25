@@ -564,6 +564,14 @@ public partial class MainViewModel : UiOperation
         InputPaths = string.Join(Environment.NewLine, merged);
     }
 
+    public void ReplaceInputPaths(IEnumerable<string?> newPaths)
+    {
+        var cleaned = newPaths.Where(p => !string.IsNullOrWhiteSpace(p))
+                              .Select(p => p!.Trim())
+                              .Distinct(StringComparer.OrdinalIgnoreCase);
+        InputPaths = string.Join(Environment.NewLine, cleaned);
+    }
+
     [RelayCommand]
     private void ClearInputs() => InputPaths = "";
 

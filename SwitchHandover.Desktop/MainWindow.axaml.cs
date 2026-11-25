@@ -168,7 +168,7 @@ public partial class MainWindow : Window
     async void Folder(object? s, RoutedEventArgs e) => await Guard(async () =>
     {
         var dirs = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Capture folder", AllowMultiple = false });
-        if (dirs.Count > 0) _model.AddInputPaths([dirs[0].TryGetLocalPath()]);
+        if (dirs.Count > 0) _model.ReplaceInputPaths([dirs[0].TryGetLocalPath()]);
     });
 
     async void SeedFile(object? s, RoutedEventArgs e) => await Guard(async () =>
