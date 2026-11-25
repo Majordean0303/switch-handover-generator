@@ -47,11 +47,16 @@ if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup compilation failed."
 }
 
-# Create unversioned copy
 $versionedSetup = Join-Path $outDir "SwitchHandoverGenerator_UserSetup_v$Version.exe"
 $unversionedSetup = Join-Path $outDir "SwitchHandoverGenerator_UserSetup.exe"
 if (Test-Path $versionedSetup) {
     Copy-Item $versionedSetup $unversionedSetup -Force
+}
+
+$zipArchive = Join-Path $outDir "SwitchHandoverGenerator-v$Version-win-x64.zip"
+if (Test-Path $exePath) {
+    Write-Host "Creating portable ZIP archive..." -ForegroundColor Cyan
+    Compress-Archive -Path $exePath -DestinationPath $zipArchive -Force
 }
 
 # Update manifest

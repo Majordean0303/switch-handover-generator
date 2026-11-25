@@ -47,22 +47,21 @@ public class HandoverMigrationTests
         finally { File.Delete(p); }
     }
     [Fact]
-    public void Visio_export_uses_current_dragged_layout()
+    public void DrawIo_export_uses_current_dragged_layout()
     {
-        var p = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".vsdx");
+        var p = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".drawio");
         try
         {
             var a = HandoverAnalysis.FromFiles([Fixture], new("Lab"));
             a.Layout.Nodes["ACCESS-01"].X = 40;
             VisioCreator.Core.Layout.DiagramLayoutEngine.Reroute(a.Layout);
-            a.ExportVisio(p);
-            using var zip = ZipFile.OpenRead(p);
-            Assert.NotNull(zip.GetEntry("visio/pages/page1.xml"));
-            using var r = new StreamReader(zip.GetEntry("visio/pages/page1.xml")!.Open());
-            var xml = r.ReadToEnd();
+            a.ExportDrawIo(p);
+            var xml = File.ReadAllText(p);
+            var doc = System.Xml.Linq.XDocument.Parse(xml);
+            Assert.Equal("mxfile", doc.Root?.Name.LocalName);
             Assert.Contains("ACCESS-01", xml);
             Assert.Contains("CORE-01", xml);
-            Assert.Contains("StyleSheet", new StreamReader(zip.GetEntry("visio/document.xml")!.Open()).ReadToEnd());
+            Assert.Contains("edgeStyle=orthogonalEdgeStyle", xml);
         }
         finally { File.Delete(p); }
     }

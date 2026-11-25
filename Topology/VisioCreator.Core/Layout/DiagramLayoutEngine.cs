@@ -27,6 +27,7 @@ public sealed class DiagramOptions
     public double MaxLeafRowW { get; set; } = 30.0;
     public double MaxCanvasW { get; set; } = 70.0;     // containers wrap to a new band beyond this
     public double ChannelStepMin { get; set; } = 0.07;
+    public double ParallelLaneGap { get; set; } = 0.085;
 }
 
 public readonly record struct RoutePoint(double X, double Y);
@@ -125,6 +126,10 @@ public sealed class DiagramLink
     {
         get;
     }
+    public int? BundleIndex { get; init; }
+    public VisioCreator.Core.Models.Link? SourceWire { get; init; }
+    public string AChannelLabel { get; init; } = "";
+    public string BChannelLabel { get; init; } = "";
     public bool IsFiber
     {
         get; set;
@@ -211,31 +216,41 @@ public sealed class DiagramHighlight
         get; set;
     }
     public string Text { get; init; } = "";
+    public IReadOnlyList<string> MemberLinkIds { get; init; } = [];
 }
 
 public sealed class DiagramLayout
 {
+    public double LabelWidth { get; internal set; } = 0.8;
+    public double LabelHeight { get; internal set; } = 0.17;
     public Dictionary<string, DiagramNode> Nodes { get; internal set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<DiagramLink> Links { get; internal set; } = new();
     public List<DiagramContainer> Containers { get; internal set; } = new();
     public List<DiagramHighlight> Highlights { get; internal set; } = new();
     public List<DiagramLink> SkippedLinks { get; } = new();
-    public DiagramLayout CreateSnapshot()
+    public DiagramLayout CreateSnapshot(IEnumerable<DiagramLink>? links = null)
     {
-        var copy = new DiagramLayout { Width = Width, Height = Height };
+        var copy = new DiagramLayout { Width = Width, Height = Height, LabelWidth = LabelWidth, LabelHeight = LabelHeight };
         foreach (var n in Nodes.Values)
             copy.Nodes[n.Id] = new DiagramNode(n.Id, n.Role, n.Location) { Parent = n.Parent, X = n.X, Y = n.Y, W = n.W, H = n.H };
-        foreach (var l in Links)
+        foreach (var l in links ?? Links)
             copy.Links.Add(new DiagramLink(l.Id, l.A, l.B, l.APort, l.BPort, l.Kind, l.PortChannelId, l.IsFiber, l.MediaType)
             {
                 Points = new List<RoutePoint>(l.Points),
                 ALabel = l.ALabel,
                 BLabel = l.BLabel,
                 ASide = l.ASide,
-                BSide = l.BSide
+                BSide = l.BSide,
+                BundleIndex = l.BundleIndex,
+                SourceWire = l.SourceWire,
+                AChannelLabel = l.AChannelLabel,
+                BChannelLabel = l.BChannelLabel
             });
         copy.Containers = Containers.Select(c => new DiagramContainer(c.Name, c.X, c.Y, c.W, c.H, c.CaptionH)).ToList();
-        copy.Highlights = Highlights.Select(h => new DiagramHighlight { X = h.X, Y = h.Y, W = h.W, H = h.H, Text = h.Text }).ToList();
+        copy.Highlights = Highlights.Select(h => new DiagramHighlight
+        {
+            X = h.X, Y = h.Y, W = h.W, H = h.H, Text = h.Text, MemberLinkIds = h.MemberLinkIds.ToArray()
+        }).ToList();
         return copy;
     }
 

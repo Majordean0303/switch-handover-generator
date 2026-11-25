@@ -10,12 +10,17 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
 {
     public static readonly string[] SwitchCommands = ["show version", "show inventory", "show idprom backplane", "show env power", "show environment", "show vlan brief", "show ip interface brief", "show interfaces status", "show cdp neighbors detail", "show lldp neighbors detail", "show running-config"];
     public static readonly string[] ApCommands = ["show run", "show interfaces wired 0", "show inventory"];
-    public async Task<CaptureResult> RunAsync(IEnumerable<string> seeds, DeviceCredentials credentials, string folder, CaptureOptions? options = null, Action<string>? log = null, CancellationToken token = default)
+    public Task<CaptureResult> RunAsync(IEnumerable<string> seeds, DeviceCredentials credentials, string folder, CaptureOptions? options = null, Action<string>? log = null, CancellationToken token = default)
+        => RunAsync(seeds, [credentials], folder, options, log, token);
+
+    public async Task<CaptureResult> RunAsync(IEnumerable<string> seeds, IReadOnlyList<DeviceCredentials> credentialsPool, string folder, CaptureOptions? options = null, Action<string>? log = null, CancellationToken token = default)
     {
         options ??= new();
         if (options.Workers is < 1 or > 32 || options.MaxHops is < 0 or > 32 || options.MaxDevices is < 1 or > 2000)
             throw new ArgumentException("Invalid live capture limits.");
-        credentials.Validate();
+        if (credentialsPool == null || credentialsPool.Count == 0)
+            throw new ArgumentException("At least one credential profile is required.");
+        foreach (var cred in credentialsPool) cred.Validate();
         var first = seeds.Select(s => s.Trim()).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (first.Length == 0 || first.Length > options.MaxDevices || first.Any(s => s.Any(char.IsWhiteSpace)))
             throw new ArgumentException("Supply valid seed addresses within the device limit.");
@@ -33,7 +38,7 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
             {
                 try
                 {
-                    await using var session = await factory.ConnectAsync(target.Ip, credentials, new(false), ct);
+                    await using var session = await ConnectWithFallbackAsync(target.Ip, credentialsPool, ct);
                     var text = new StringBuilder($"Device IP: {target.Ip}\nDevice Type: {(target.IsAp ? "AP" : "Switch")}\nProtocol: SSH\n");
                     var cdp = "";
                     foreach (var command in target.IsAp ? ApCommands : SwitchCommands)
@@ -76,6 +81,28 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
             layer = next;
         }
         return new(files.Order().ToList(), errors.ToList());
+    }
+
+    private async Task<ICommandSession> ConnectWithFallbackAsync(string host, IReadOnlyList<DeviceCredentials> credentialsPool, CancellationToken token)
+    {
+        Exception? lastAuthFailure = null;
+        for (int i = 0; i < credentialsPool.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                return await factory.ConnectAsync(host, credentialsPool[i], new(false), token);
+            }
+            catch (UnauthorizedAccessException ex) when (i + 1 < credentialsPool.Count)
+            {
+                lastAuthFailure = ex;
+            }
+            catch (Renci.SshNet.Common.SshAuthenticationException ex) when (i + 1 < credentialsPool.Count)
+            {
+                lastAuthFailure = ex;
+            }
+        }
+        throw lastAuthFailure ?? new UnauthorizedAccessException($"All {credentialsPool.Count} credential profile(s) failed for {host}.");
     }
     public static IEnumerable<(string Ip, bool IsAp)> ParsePeers(string text)
     {

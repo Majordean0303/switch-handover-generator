@@ -1,22 +1,168 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sty="using:FluentAvalonia.Styling"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
              x:Class="SwitchHandover.Desktop.App"
-             RequestedThemeVariant="Dark">
+             RequestedThemeVariant="Default">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+          <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="Transparent" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="Transparent" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="Transparent" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+      <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Inter, Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica Neue, sans-serif</FontFamily>
+      <FontFamily x:Key="CodeFontFamily">Cascadia Code, Consolas, Fira Code, Menlo, monospace</FontFamily>
+      <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="Transparent" />
+    </ResourceDictionary>
+  </Application.Resources>
+
   <Application.Styles>
-    <sty:FluentAvaloniaTheme />
+    <sty:FluentAvaloniaTheme PreferSystemTheme="True" PreferUserAccentColor="True" />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
+    <Style Selector=":is(TopLevel)">
+      <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+    </Style>
 
     <Style Selector="TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
     </Style>
+
     <Style Selector="Button">
-      <Setter Property="MinHeight" Value="36" />
-      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="CornerRadius" Value="6" />
     </Style>
+
     <Style Selector="TextBox">
-      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+
+    <Style Selector="ComboBox">
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+
+    <!-- Accent & Success Action Buttons -->
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentFillColorSecondaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="Button.success">
+      <Setter Property="Background" Value="#059669" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="BorderBrush" Value="#047857" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.success:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#10B981" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="BorderBrush" Value="#059669" />
+    </Style>
+
+    <!-- Horizontally Expanded Segmented Pill TabControl -->
+    <Style Selector="TabControl.pillTabs">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate>
+          <UniformGrid Rows="1" />
+        </ItemsPanelTemplate>
+      </Setter>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid RowDefinitions="Auto,*">
+            <Border Grid.Row="0"
+                    HorizontalAlignment="Stretch"
+                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                    BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="4"
+                    Margin="0,0,0,10">
+              <ItemsPresenter Name="PART_ItemsPresenter"
+                              ItemsPanel="{TemplateBinding ItemsPanel}" />
+            </Border>
+            <ContentPresenter Grid.Row="1"
+                              Name="PART_SelectedContentHost"
+                              Margin="0"
+                              HorizontalContentAlignment="Stretch"
+                              VerticalContentAlignment="Stretch"
+                              Content="{TemplateBinding SelectedContent}"
+                              ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+
+    <Style Selector="TabControl.pillTabs > TabItem">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="6,6" />
+      <Setter Property="Margin" Value="1,0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="TabBorder"
+                  HorizontalAlignment="Stretch"
+                  Background="Transparent"
+                  BorderBrush="Transparent"
+                  BorderThickness="1"
+                  CornerRadius="7"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter x:Name="PART_ContentPresenter"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Content="{TemplateBinding Header}"
+                              ContentTemplate="{TemplateBinding HeaderTemplate}"
+                              TextElement.Foreground="{TemplateBinding Foreground}"
+                              TextElement.FontWeight="{TemplateBinding FontWeight}"
+                              TextElement.FontSize="{TemplateBinding FontSize}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+
+    <Style Selector="TabControl.pillTabs > TabItem:pointerover /template/ Border#TabBorder">
+      <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+    </Style>
+    <Style Selector="TabControl.pillTabs > TabItem:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="TabControl.pillTabs > TabItem:selected /template/ Border#TabBorder">
+      <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrokeColorDefaultBrush}" />
+    </Style>
+    <Style Selector="TabControl.pillTabs > TabItem:selected">
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Global Enterprise DataGrid Styling (Strict Left Alignment, Clean Gridlines) -->
     <Style Selector="DataGrid">
       <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
       <Setter Property="RowBackground" Value="Transparent" />
@@ -27,41 +173,49 @@
       <Setter Property="CanUserResizeColumns" Value="True" />
       <Setter Property="CanUserSortColumns" Value="True" />
       <Setter Property="HeadersVisibility" Value="Column" />
-      <Setter Property="FontSize" Value="12.5" />
-      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="IsReadOnly" Value="True" />
-      <Setter Property="RowHeight" Value="34" />
-      <Setter Property="ColumnHeaderHeight" Value="38" />
+      <Setter Property="RowHeight" Value="NaN" />
+      <Setter Property="MinColumnWidth" Value="72" />
+      <Setter Property="ColumnHeaderHeight" Value="36" />
     </Style>
+
     <Style Selector="DataGridColumnHeader">
       <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Padding" Value="10,8" />
       <Setter Property="BorderThickness" Value="0,0,1,1" />
       <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="MinHeight" Value="36" />
-    </Style>
-    <Style Selector="DataGridRow">
       <Setter Property="MinHeight" Value="34" />
+    </Style>
+
+    <Style Selector="DataGridRow">
+      <Setter Property="MinHeight" Value="32" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
     </Style>
+
     <Style Selector="DataGridCell">
-      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="Padding" Value="10,6" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
     </Style>
+
     <Style Selector="DataGridCell TextBlock">
       <Setter Property="TextAlignment" Value="Left" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
   </Application.Styles>
 </Application>

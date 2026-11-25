@@ -1,189 +1,610 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:FluentAvalonia.UI.Controls"
         xmlns:vm="using:SwitchHandover.Desktop"
+        xmlns:models="using:SwitchHandover.Core.Models"
+        xmlns:svc="using:SwitchHandover.Core.Services"
         x:Class="SwitchHandover.Desktop.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Switch Handover Generator"
-        Width="1440" Height="900" MinWidth="1000" MinHeight="650"
+        Icon="/Assets/app.ico"
+        Width="1420" Height="880" MinWidth="920" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="PreferSystemChrome"
+        ExtendClientAreaTitleBarHeightHint="38"
         DragDrop.AllowDrop="True">
-  <LayoutTransformControl>
-    <LayoutTransformControl.LayoutTransform>
-      <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
-    </LayoutTransformControl.LayoutTransform>
-    <Grid RowDefinitions="Auto,*,Auto" Margin="24">
-      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,16">
-        <StackPanel Spacing="4">
-          <TextBlock Text="Switch Handover Generator" FontSize="26" FontWeight="SemiBold" />
-          <TextBlock Text="Build switch and AP evidence, inventory, capacity, health audit, and topology reports"
-                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-        </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Content="Analyze captures" Click="Analyze" IsEnabled="{Binding !IsBusy}" />
-          <Button Content="Capture and analyze" Click="Capture" IsEnabled="{Binding !IsBusy}" />
-        </StackPanel>
-        <Border Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0" Padding="12,8"
-                CornerRadius="8" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Text="Reports" FontWeight="SemiBold" VerticalAlignment="Center" />
-              <Button Content="Excel" Click="Excel" IsEnabled="{Binding !IsBusy}" />
-              <ComboBox ItemsSource="{Binding CsvKinds}" SelectedItem="{Binding SelectedCsvKind}"
-                        Width="135" IsEnabled="{Binding !IsBusy}" />
-              <Button Content="Export CSV" Click="Csv" IsEnabled="{Binding !IsBusy}" />
-              <Button Content="Report ZIP" Click="Bundle" IsEnabled="{Binding !IsBusy}" />
-              <Button Content="Visio" Click="Visio" IsEnabled="{Binding !IsBusy}" />
-            </StackPanel>
-            <Button Grid.Column="1" Content="Theme" Click="ToggleTheme" />
-          </Grid>
-        </Border>
+
+  <Grid RowDefinitions="Auto,*">
+    <!-- Top TitleBar (Matches NetHealth Chrome & Controls) -->
+    <Grid x:Name="TitleBar" Grid.Row="0" Height="38" ColumnDefinitions="*,16,Auto"
+          Background="Transparent" PointerPressed="OnTitleBarPointerPressed">
+      <Grid x:Name="TitleBarLeadingContent" Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Center" Margin="14,0,0,0">
+        <Image Source="/Assets/app_64.png" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="Switch Handover Generator" FontWeight="SemiBold" FontSize="12.5"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       </Grid>
 
-      <Grid Grid.Row="1" ColumnDefinitions="344,20,*">
-        <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Padding="20" CornerRadius="10">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
-              <StackPanel Spacing="4">
-                <TextBlock Text="Site and evidence" FontSize="18" FontWeight="SemiBold" />
-                <TextBlock Text="Choose the source files and report details"
-                           FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-              </StackPanel>
+      <StackPanel x:Name="TitleBarTrailingContent" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,142,0">
+        <!-- UI Scale Zoom Pill -->
+        <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                BorderThickness="1" CornerRadius="14" Height="28" Padding="4,2" Margin="0,0,8,0" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Command="{Binding ZoomOutCommand}" Background="Transparent" BorderThickness="0"
+                    MinHeight="22" Height="22" Padding="6,0" Cursor="Hand" ToolTip.Tip="Zoom Out (Ctrl -)">
+              <TextBlock Text="-" FontSize="14" FontWeight="Bold" />
+            </Button>
+            <Button Command="{Binding ResetZoomCommand}" Background="Transparent" BorderThickness="0"
+                    MinHeight="22" Height="22" Padding="4,0" Cursor="Hand" ToolTip.Tip="Reset Auto Scale (Ctrl 0)">
+              <TextBlock Text="{Binding UiScaleText}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </Button>
+            <Button Command="{Binding ZoomInCommand}" Background="Transparent" BorderThickness="0"
+                    MinHeight="22" Height="22" Padding="6,0" Cursor="Hand" ToolTip.Tip="Zoom In (Ctrl +)">
+              <TextBlock Text="+" FontSize="14" FontWeight="Bold" />
+            </Button>
+          </StackPanel>
+        </Border>
 
-              <StackPanel Spacing="8">
-                <TextBox Text="{Binding Site}" Watermark="Site location (required)" />
-                <ComboBox ItemsSource="{Binding LocationTypes}" SelectedItem="{Binding LocationType}"
-                          HorizontalAlignment="Stretch" />
-                <TextBox Text="{Binding ManagementVlan}" Watermark="Management VLAN (optional)" />
-              </StackPanel>
+        <!-- Developer Attribution Pill -->
+        <Border x:Name="DeveloperTag"
+                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                BorderThickness="1" CornerRadius="14" Height="28" Padding="10,0" Margin="0,0,8,0" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <ui:SymbolIcon Symbol="Contact" FontSize="12" Margin="0,0,5,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <TextBlock Text="By Yash Nalawde" FontSize="11" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
 
-              <StackPanel Spacing="8">
-                <TextBlock Text="Capture sources" FontWeight="SemiBold" />
-                <TextBox Text="{Binding InputPaths}" Watermark="File, folder, or ZIP paths (one per line, or drag &amp; drop)"
-                         Height="96" AcceptsReturn="True" TextWrapping="Wrap" />
-                <WrapPanel>
-                  <Button Content="Add files or ZIP" Click="Files" Margin="0,0,6,0" />
-                  <Button Content="Add folder" Click="Folder" />
-                </WrapPanel>
-              </StackPanel>
+        <!-- 3-Way Theme Toggle Pill (System Default -> Dark -> Light) -->
+        <Button Command="{Binding ToggleThemeCommand}"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                CornerRadius="14" MinHeight="28" Height="28" Padding="12,0" Cursor="Hand"
+                ToolTip.Tip="Cycle Theme: System Default / Dark Mode / Light Mode">
+          <StackPanel Orientation="Horizontal">
+            <ui:SymbolIcon Symbol="{Binding ThemeSymbol}" Margin="0,0,6,0" FontSize="14"
+                           Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+            <TextBlock x:Name="ThemeButtonLabel" Text="{Binding ThemeButtonText}"
+                       VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
 
-              <StackPanel Spacing="6">
-                <TextBlock Text="Include in report" FontWeight="SemiBold" Margin="0,0,0,2" />
-                <CheckBox Content="SFP inventory" IsChecked="{Binding IncludeSfps}" />
-                <CheckBox Content="Complete port configuration" IsChecked="{Binding IncludeAllPorts}" />
-              </StackPanel>
+      <ProgressBar Grid.Column="0" Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="3"
+                   IsIndeterminate="True" IsVisible="{Binding IsBusy}" IsHitTestVisible="False"
+                   Foreground="{DynamicResource AccentFillColorDefaultBrush}" Background="Transparent" BorderThickness="0" />
+    </Grid>
 
-              <Expander Header="Live SSH capture">
-                <StackPanel Spacing="8" Margin="0,8,0,0">
-                  <TextBlock Text="Connect only when you start a capture. Sessions are read-only and bounded to 512 devices."
-                             FontSize="12" TextWrapping="Wrap"
-                             Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                  <TextBox Text="{Binding Seed}" Watermark="Seed switch addresses" />
-                  <Button Content="Import seed IPs (.txt)" Click="SeedFile" />
-                  <TextBox Text="{Binding Username}" Watermark="Username" />
-                  <TextBox Text="{Binding Password}" Watermark="Password" PasswordChar="●" />
-                  <TextBox Text="{Binding EnableSecret}" Watermark="Enable secret (optional)" PasswordChar="●" />
-                  <CheckBox Content="Traverse CDP neighbors" IsChecked="{Binding Traverse}" />
-                  <CheckBox Content="Capture access points" IsChecked="{Binding IncludeAps}" />
-                  <TextBox Text="{Binding SubnetFilter}" Watermark="Subnet limit (IPv4 CIDR or prefix)" />
-                  <TextBlock Text="Session limits" FontSize="12"
-                             Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                  <Grid ColumnDefinitions="*,12,*">
-                    <StackPanel Spacing="4">
-                      <TextBlock Text="Parallel sessions" FontSize="12" />
-                      <NumericUpDown Minimum="1" Maximum="32" Value="{Binding Workers}" FormatString="0" />
+    <!-- Scaled Single-Window Workspace + Centered Live SSH / Vault Overlay -->
+    <LayoutTransformControl Grid.Row="1">
+      <LayoutTransformControl.LayoutTransform>
+        <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
+      </LayoutTransformControl.LayoutTransform>
+
+      <Grid>
+        <!-- Main Single-Window Layout: Upper Input Bar | Pill Tabs & Tables | Bottom Report Export Bar -->
+        <Grid RowDefinitions="Auto,*,Auto" Margin="16,8,16,12">
+
+          <!-- 1. UPPER HORIZONTAL INPUT SECTION -->
+          <Border Grid.Row="0" Margin="0,0,0,10"
+                  Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="8" Padding="14,12">
+            <Grid RowDefinitions="Auto,Auto" IsEnabled="{Binding !IsBusy}">
+              <!-- Top Inputs Row: Location, Type, Mgmt VLAN, Toggles, Primary Actions -->
+              <Grid Grid.Row="0" Margin="0,0,0,10" ColumnDefinitions="1.6*,12,1*,12,0.9*,12,Auto,12,*">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="Location name" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  <TextBox Text="{Binding Site}" Watermark="Site location (required)" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Text="Location type" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  <ComboBox ItemsSource="{Binding LocationTypes}" SelectedItem="{Binding LocationType}" HorizontalAlignment="Stretch" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="4" Spacing="4">
+                  <TextBlock Text="Mgmt VLAN" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  <TextBox Text="{Binding ManagementVlan}" Watermark="Optional (e.g. 10)" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="14" VerticalAlignment="Bottom" Margin="4,0,4,4">
+                  <CheckBox Content="SFP inventory" IsChecked="{Binding IncludeSfps}" />
+                  <CheckBox Content="Complete port config" IsChecked="{Binding IncludeAllPorts}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="8" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                  <Button Command="{Binding OpenLiveSshOverlayCommand}" Cursor="Hand"
+                          ToolTip.Tip="Open Live SSH Discovery &amp; Encrypted Credential Vault">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <ui:SymbolIcon Symbol="Globe" FontSize="14" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                      <TextBlock Text="Live SSH &amp; Vault" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
-                    <StackPanel Grid.Column="2" Spacing="4">
-                      <TextBlock Text="Maximum hops" FontSize="12" />
-                      <NumericUpDown Minimum="0" Maximum="32" Value="{Binding MaxHops}" FormatString="0" />
+                  </Button>
+                  <Button Classes="accent" Click="Analyze" Cursor="Hand">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <ui:SymbolIcon Symbol="Play" FontSize="14" />
+                      <TextBlock Text="Analyze captures" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Grid>
+
+              <!-- Second Row: Capture Sources (Drag & Drop) + Browse + Table Search Filter -->
+              <Grid Grid.Row="1" ColumnDefinitions="*,10,Auto,10,260">
+                <TextBox Grid.Column="0" Text="{Binding InputPaths}"
+                         Watermark="Drop terminal captures, folders, or .zip backups here (or paste paths, one per line)..."
+                         Height="38" MaxHeight="72" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalContentAlignment="Center" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Button Click="Files" Cursor="Hand" ToolTip.Tip="Browse log files or ZIP archives">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                      <ui:SymbolIcon Symbol="Upload" FontSize="13" />
+                      <TextBlock Text="Files / ZIP" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Content="Folder" Click="Folder" Cursor="Hand" ToolTip.Tip="Select capture folder" />
+                  <Button Content="Clear" Command="{Binding ClearInputsCommand}" Cursor="Hand" />
+                </StackPanel>
+
+                <TextBox Grid.Column="4" Text="{Binding Search}" Watermark="Filter tables..." VerticalAlignment="Center">
+                  <TextBox.InnerLeftContent>
+                    <ui:SymbolIcon Symbol="Find" FontSize="13" Margin="10,0,4,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  </TextBox.InnerLeftContent>
+                </TextBox>
+              </Grid>
+            </Grid>
+          </Border>
+
+          <!-- 2. PILL-BASED HORIZONTALLY EXPANDED TABS & CLEAN FORMATTED TABLES -->
+          <TabControl Grid.Row="1" Classes="pillTabs" SelectedIndex="{Binding SelectedTabIndex}" Margin="0,0,0,10">
+            <!-- TAB 1: Devices -->
+            <TabItem Header="Devices">
+              <DataGrid ItemsSource="{Binding Switches}" x:DataType="models:SwitchDetails" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="1.1*" MinWidth="95" />
+                  <DataGridTextColumn Header="Type" Binding="{Binding LocationType}" Width="0.7*" MinWidth="70" />
+                  <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="1.4*" MinWidth="120" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Stack" Binding="{Binding StackMember}" Width="0.8*" MinWidth="75" />
+                  <DataGridTextColumn Header="Role" Binding="{Binding StackRole}" Width="0.9*" MinWidth="85" />
+                  <DataGridTextColumn Header="IP Address" Binding="{Binding IpAddress}" Width="1.1*" MinWidth="110" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Device Type" Binding="{Binding DeviceType}" Width="1.2*" MinWidth="115" />
+                  <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.1*" MinWidth="105" />
+                  <DataGridTextColumn Header="Serial No." Binding="{Binding SrNo}" Width="1.1*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Firmware" Binding="{Binding FirmwareVersion}" Width="0.9*" MinWidth="85" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Boot" Binding="{Binding BootMode}" Width="0.7*" MinWidth="72" />
+                  <DataGridTextColumn Header="Ports" Binding="{Binding TotalPorts}" Width="0.55*" MinWidth="55" />
+                  <DataGridTextColumn Header="MAC Address" Binding="{Binding MacAddress}" Width="1.1*" MinWidth="115" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Gateway" Binding="{Binding DefaultGateway}" Width="1.0*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="PSUs" Binding="{Binding ActivePowerSupplies}" Width="0.55*" MinWidth="55" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </TabItem>
+
+            <!-- TAB 2: Neighbor ports -->
+            <TabItem Header="Neighbor ports">
+              <DataGrid ItemsSource="{Binding Ports}" x:DataType="models:PortMapping" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="1.2*" MinWidth="110" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="1.05*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Port" Binding="{Binding PortNo}" Width="1.1*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="1.4*" MinWidth="120" />
+                  <DataGridTextColumn Header="State" Binding="{Binding State}" Width="0.65*" MinWidth="65" />
+                  <DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="0.7*" MinWidth="70" />
+                  <DataGridTextColumn Header="VLAN" Binding="{Binding VlanId}" Width="0.8*" MinWidth="75" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Port-Ch" Binding="{Binding PortChannel}" Width="0.7*" MinWidth="72" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Media" Binding="{Binding MediaType}" Width="1.0*" MinWidth="95" />
+                  <DataGridTextColumn Header="Neighbor Host" Binding="{Binding NeighbourHostname}" Width="1.3*" MinWidth="120" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Neighbor IP" Binding="{Binding NeighbourDeviceIp}" Width="1.05*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Neighbor Port" Binding="{Binding NeighbourPortNo}" Width="1.1*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </TabItem>
+
+            <!-- TAB 3: SFP inventory -->
+            <TabItem Header="SFP inventory">
+              <DataGrid ItemsSource="{Binding Sfps}" x:DataType="models:SfpInventory" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="1.0*" MinWidth="95" />
+                  <DataGridTextColumn Header="Type" Binding="{Binding LocationType}" Width="0.7*" MinWidth="70" />
+                  <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="1.3*" MinWidth="120" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="1.1*" MinWidth="110" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Interface" Binding="{Binding Interface}" Width="1.2*" MinWidth="115" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="1.6*" MinWidth="140" />
+                  <DataGridTextColumn Header="Optic PID" Binding="{Binding Pid}" Width="1.1*" MinWidth="110" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Serial Number" Binding="{Binding SerialNumber}" Width="1.2*" MinWidth="115" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="In Use" Binding="{Binding InUse}" Width="0.7*" MinWidth="70" FontWeight="SemiBold" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </TabItem>
+
+            <!-- TAB 4: All ports -->
+            <TabItem Header="All ports">
+              <DataGrid ItemsSource="{Binding AllPorts}" x:DataType="models:PortMapping" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="1.2*" MinWidth="110" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Port" Binding="{Binding PortNo}" Width="1.1*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="1.5*" MinWidth="130" />
+                  <DataGridTextColumn Header="State" Binding="{Binding State}" Width="0.75*" MinWidth="75" />
+                  <DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="0.7*" MinWidth="70" />
+                  <DataGridTextColumn Header="VLAN" Binding="{Binding VlanId}" Width="0.8*" MinWidth="75" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Voice VLAN" Binding="{Binding VoiceVlan}" Width="0.8*" MinWidth="80" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Port-Ch" Binding="{Binding PortChannel}" Width="0.7*" MinWidth="72" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Speed" Binding="{Binding Speed}" Width="0.7*" MinWidth="70" />
+                  <DataGridTextColumn Header="Duplex" Binding="{Binding Duplex}" Width="0.7*" MinWidth="70" />
+                  <DataGridTextColumn Header="Media" Binding="{Binding MediaType}" Width="1.0*" MinWidth="95" />
+                  <DataGridTextColumn Header="Neighbor" Binding="{Binding NeighbourHostname}" Width="1.2*" MinWidth="110" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </TabItem>
+
+            <!-- TAB 5: VLANs & Subnets -->
+            <TabItem Header="VLANs &amp; Subnets">
+              <DataGrid ItemsSource="{Binding Vlans}" x:DataType="models:VlanSummary" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="1.0*" MinWidth="95" />
+                  <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="1.2*" MinWidth="115" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="1.0*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="VLAN ID" Binding="{Binding VlanId}" Width="0.7*" MinWidth="72" FontFamily="{DynamicResource CodeFontFamily}" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="VLAN Name" Binding="{Binding VlanName}" Width="1.4*" MinWidth="130" />
+                  <DataGridTextColumn Header="SVI IP Address" Binding="{Binding SviIpAddress}" Width="1.1*" MinWidth="115" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Subnet Mask" Binding="{Binding SubnetMask}" Width="1.1*" MinWidth="115" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="SVI State" Binding="{Binding SviState}" Width="0.8*" MinWidth="80" />
+                  <DataGridTextColumn Header="Gateway VIP" Binding="{Binding GatewayVip}" Width="1.0*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="DHCP Helpers" Binding="{Binding DhcpHelpers}" Width="1.4*" MinWidth="130" FontFamily="{DynamicResource CodeFontFamily}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </TabItem>
+
+            <!-- TAB 6: Port capacity -->
+            <TabItem Header="Port capacity">
+              <DataGrid ItemsSource="{Binding Capacities}" x:DataType="models:PortCapacitySummary" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="1.0*" MinWidth="90" />
+                  <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="1.3*" MinWidth="115" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="1.0*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.1*" MinWidth="105" />
+                  <DataGridTextColumn Header="Total" Binding="{Binding TotalPhysicalPorts}" Width="0.6*" MinWidth="58" />
+                  <DataGridTextColumn Header="Up" Binding="{Binding ConnectedUpPorts}" Width="0.55*" MinWidth="55" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Down" Binding="{Binding FreeDownPorts}" Width="0.6*" MinWidth="58" />
+                  <DataGridTextColumn Header="Admin Dn" Binding="{Binding AdminDownPorts}" Width="0.75*" MinWidth="72" />
+                  <DataGridTextColumn Header="Err-Dis" Binding="{Binding ErrDisabledPorts}" Width="0.7*" MinWidth="68" />
+                  <DataGridTextColumn Header="Access" Binding="{Binding AccessPorts}" Width="0.65*" MinWidth="62" />
+                  <DataGridTextColumn Header="Trunk" Binding="{Binding TrunkPorts}" Width="0.65*" MinWidth="62" />
+                  <DataGridTextColumn Header="Routed" Binding="{Binding RoutedPorts}" Width="0.65*" MinWidth="62" />
+                  <DataGridTextColumn Header="SFPs" Binding="{Binding TotalSfps}" Width="0.6*" MinWidth="58" />
+                  <DataGridTextColumn Header="Active SFP" Binding="{Binding ActiveSfps}" Width="0.8*" MinWidth="78" />
+                  <DataGridTextColumn Header="Utilization" Binding="{Binding UtilizationPercent}" Width="0.85*" MinWidth="82" FontWeight="SemiBold" FontFamily="{DynamicResource CodeFontFamily}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </TabItem>
+
+            <!-- TAB 7: Port-Channels -->
+            <TabItem Header="Port-Channels">
+              <DataGrid ItemsSource="{Binding PortChannels}" x:DataType="models:PortChannelSummary" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="1.0*" MinWidth="95" />
+                  <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="1.3*" MinWidth="115" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="1.0*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Bundle ID" Binding="{Binding BundleId}" Width="0.85*" MinWidth="85" FontFamily="{DynamicResource CodeFontFamily}" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Protocol" Binding="{Binding ProtocolMode}" Width="0.85*" MinWidth="85" />
+                  <DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="0.75*" MinWidth="75" />
+                  <DataGridTextColumn Header="VLANs" Binding="{Binding VlanId}" Width="1.0*" MinWidth="95" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Member Ports" Binding="{Binding MemberPorts}" Width="2.2*" MinWidth="180" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Count" Binding="{Binding MemberCount}" Width="0.65*" MinWidth="62" />
+                  <DataGridTextColumn Header="Peer Hostname" Binding="{Binding PeerHostname}" Width="1.3*" MinWidth="120" FontWeight="SemiBold" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </TabItem>
+
+            <!-- TAB 8: Health audit -->
+            <TabItem Header="Health audit">
+              <DataGrid ItemsSource="{Binding AuditFindings}" x:DataType="models:AuditFinding" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="Severity" Width="0.75*" MinWidth="85">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="models:AuditFinding">
+                        <Border CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                          <TextBlock Text="{Binding Severity}" FontSize="11" FontWeight="Bold"
+                                     Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                        </Border>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="0.9*" MinWidth="95" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="1.15*" MinWidth="110" FontWeight="SemiBold" />
+                  <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="0.95*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="1.1*" MinWidth="105" FontFamily="{DynamicResource CodeFontFamily}" />
+                  <DataGridTextColumn Header="Finding" Binding="{Binding Finding}" Width="2.3*" MinWidth="200" />
+                  <DataGridTextColumn Header="Recommendation" Binding="{Binding Recommendation}" Width="2.4*" MinWidth="220" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </TabItem>
+
+            <!-- TAB 9: Topology -->
+            <TabItem Header="Topology">
+              <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                      BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                      BorderThickness="1" CornerRadius="8" Padding="10">
+                <Grid RowDefinitions="Auto,*">
+                  <Grid ColumnDefinitions="*,240" Margin="0,0,0,8">
+                    <Button Content="Reset automatic layout" Click="Reset" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Left" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Text="Scale" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                      <Slider Minimum="35" Maximum="140" Value="{Binding DiagramScale}" />
                     </StackPanel>
                   </Grid>
-                  <TextBox Text="{Binding CaptureDirectory}" Watermark="Capture output directory" />
-                  <Button Content="Export captured logs ZIP" Click="CapturesZip" />
-                  <TextBlock Text="Completed captures remain in the output folder if you cancel. Phones are excluded."
-                             FontSize="12" TextWrapping="Wrap"
-                             Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
-              </Expander>
-            </StackPanel>
-          </ScrollViewer>
-        </Border>
-
-        <Grid Grid.Column="2" RowDefinitions="Auto,*">
-          <TextBox Text="{Binding Search}" Watermark="Filter by hostname, IP, interface, VLAN, severity, or description"
-                   Margin="0,0,0,12" />
-          <TabControl Grid.Row="1">
-            <TabItem Header="Devices">
-              <DataGrid ItemsSource="{Binding Switches}" AutoGenerateColumns="True" IsReadOnly="True"
-                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
-                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
-            </TabItem>
-            <TabItem Header="Neighbor ports">
-              <DataGrid ItemsSource="{Binding Ports}" AutoGenerateColumns="True" IsReadOnly="True"
-                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
-                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
-            </TabItem>
-            <TabItem Header="SFP inventory">
-              <DataGrid ItemsSource="{Binding Sfps}" AutoGenerateColumns="True" IsReadOnly="True"
-                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
-                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
-            </TabItem>
-            <TabItem Header="Complete port config">
-              <DataGrid ItemsSource="{Binding AllPorts}" AutoGenerateColumns="True" IsReadOnly="True"
-                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
-                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
-            </TabItem>
-            <TabItem Header="VLANs &amp; Subnets">
-              <DataGrid ItemsSource="{Binding Vlans}" AutoGenerateColumns="True" IsReadOnly="True"
-                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
-                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
-            </TabItem>
-            <TabItem Header="Port capacity">
-              <DataGrid ItemsSource="{Binding Capacities}" AutoGenerateColumns="True" IsReadOnly="True"
-                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
-                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
-            </TabItem>
-            <TabItem Header="Port-Channels">
-              <DataGrid ItemsSource="{Binding PortChannels}" AutoGenerateColumns="True" IsReadOnly="True"
-                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
-                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
-            </TabItem>
-            <TabItem Header="Health audit">
-              <DataGrid ItemsSource="{Binding AuditFindings}" AutoGenerateColumns="True" IsReadOnly="True"
-                        CanUserResizeColumns="True" CanUserSortColumns="True" GridLinesVisibility="All"
-                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
-            </TabItem>
-            <TabItem Header="Topology">
-              <Grid RowDefinitions="Auto,*">
-                <Grid ColumnDefinitions="*,240" Margin="0,0,0,8">
-                  <Button Content="Reset automatic layout" Click="Reset" IsEnabled="{Binding !IsBusy}"
-                          HorizontalAlignment="Left" />
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="Scale" VerticalAlignment="Center" />
-                    <Slider Minimum="35" Maximum="140" Value="{Binding DiagramScale}" />
-                  </StackPanel>
+                  <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" IsEnabled="{Binding !IsBusy}">
+                    <vm:TopologyCanvas Diagram="{Binding Diagram}" Graph="{Binding Graph}" Scale="{Binding DiagramScale}" />
+                  </ScrollViewer>
                 </Grid>
-                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                              IsEnabled="{Binding !IsBusy}">
-                  <vm:TopologyCanvas Diagram="{Binding Diagram}" Graph="{Binding Graph}" Scale="{Binding DiagramScale}" />
-                </ScrollViewer>
-              </Grid>
+              </Border>
             </TabItem>
+
+            <!-- TAB 10: Evidence log -->
             <TabItem Header="Evidence log">
               <TextBox Text="{Binding Logs}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                       ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                       FontFamily="{DynamicResource CodeFontFamily}" FontSize="12"
+                       VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto" />
             </TabItem>
           </TabControl>
+
+          <!-- 3. BOTTOM EXPORT / REPORT BAR -->
+          <Border Grid.Row="2"
+                  Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="8" Padding="14,10">
+            <Grid ColumnDefinitions="*,16,Auto">
+              <!-- Live Status + Cancel -->
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Border Width="8" Height="8" CornerRadius="4" Background="#10B981" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Status}" VerticalAlignment="Center" FontSize="12"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                <Button Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" Padding="10,4" MinHeight="28" />
+              </StackPanel>
+
+              <!-- All Output Export / Report Buttons -->
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding !IsBusy}">
+                <TextBlock Text="Export Reports:" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+
+                <Button Classes="success" Click="Excel" Cursor="Hand" ToolTip.Tip="Export complete 8-sheet Excel workbook (.xlsx)">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="Document" FontSize="13" />
+                    <TextBlock Text="Excel (.xlsx)" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <ComboBox ItemsSource="{Binding CsvKinds}" SelectedItem="{Binding SelectedCsvKind}" Width="125"
+                          ToolTip.Tip="Select CSV report table" />
+                <Button Content="Export CSV" Click="Csv" Cursor="Hand" />
+
+                <Button Click="Bundle" Cursor="Hand" ToolTip.Tip="Export Excel + all 8 CSV reports in a single ZIP">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="Folder" FontSize="13" />
+                    <TextBlock Text="Report ZIP" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <Button Classes="accent" Click="DrawIo" Cursor="Hand" ToolTip.Tip="Export interactive Draw.io (.drawio) topology diagram">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="MapPin" FontSize="13" />
+                    <TextBlock Text="Draw.io (.drawio)" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- 4. CENTERED OVERLAY CARD: LIVE SSH DISCOVERY + CREDENTIAL VAULT -->
+        <Grid IsVisible="{Binding IsLiveSshOverlayOpen}">
+          <Border Background="#99000000" PointerPressed="OnOverlayBackdropPressed" />
+          <Border Width="960" MaxWidth="1040" MaxHeight="660"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                  Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                  BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="12" Padding="20">
+            <Grid RowDefinitions="Auto,*">
+              <!-- Modal Header -->
+              <Grid Grid.Row="0" Margin="0,0,0,14" ColumnDefinitions="*,10,Auto,10,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                  <ui:SymbolIcon Symbol="Globe" FontSize="18" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                  <StackPanel>
+                    <TextBlock Text="Live SSH Discovery &amp; Credential Vault" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="Read-only bounded SSH discovery (max 512 devices) with AES-256 encrypted credential failover"
+                               FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                </StackPanel>
+
+                <Border Grid.Column="2" Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding VaultStatus}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </Border>
+
+                <Button Grid.Column="4" Content="Close" Command="{Binding CloseLiveSshOverlayCommand}"
+                        IsEnabled="{Binding !IsBusy}" Cursor="Hand" />
+              </Grid>
+
+              <!-- 2-Column Body: Live SSH Settings (Left) + Encrypted Credential Vault (Right) -->
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <Grid ColumnDefinitions="1.05*,18,1*" IsEnabled="{Binding !IsBusy}">
+                  <!-- Left Pane: Live SSH Discovery -->
+                  <Border Grid.Column="0" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1" CornerRadius="8" Padding="16">
+                    <StackPanel Spacing="10">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="Target Seed Switches" FontWeight="SemiBold" FontSize="14" />
+                        <Border HorizontalAlignment="Right" Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="4" Padding="6,2">
+                          <TextBlock Text="{Binding SeedCountText}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Border>
+                      </DockPanel>
+
+                      <TextBox Text="{Binding Seed}" Height="72" AcceptsReturn="True" TextWrapping="Wrap"
+                               FontFamily="{DynamicResource CodeFontFamily}" FontSize="12"
+                               VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                               Watermark="10.10.1.1&#x0a;10.10.20.0/24&#x0a;192.168.1.10-50" />
+
+                      <Grid ColumnDefinitions="*,8,*">
+                        <Button Grid.Column="0" Click="SeedFile" HorizontalAlignment="Stretch" Cursor="Hand">
+                          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                            <ui:SymbolIcon Symbol="Document" FontSize="13" />
+                            <TextBlock Text="Import IP list (.txt)" />
+                          </StackPanel>
+                        </Button>
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding StoredCredentials}" SelectedItem="{Binding SelectedVaultPreset}"
+                                  IsEnabled="{Binding HasStoredCredentials}" PlaceholderText="Apply vault preset..."
+                                  HorizontalAlignment="Stretch">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="svc:CredentialProfile">
+                              <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </Grid>
+
+                      <Grid ColumnDefinitions="*,8,*">
+                        <StackPanel Grid.Column="0" Spacing="3">
+                          <TextBlock Text="Username" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                          <TextBox Text="{Binding Username}" Watermark="admin / netadmin" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="3">
+                          <TextBlock Text="Password" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                          <TextBox Text="{Binding Password}" PasswordChar="●" Watermark="••••••••" />
+                        </StackPanel>
+                      </Grid>
+
+                      <Grid ColumnDefinitions="*,8,*">
+                        <StackPanel Grid.Column="0" Spacing="3">
+                          <TextBlock Text="Enable secret (optional)" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                          <TextBox Text="{Binding EnableSecret}" PasswordChar="●" Watermark="Optional" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="3">
+                          <TextBlock Text="Subnet limit (CIDR / prefix)" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                          <TextBox Text="{Binding SubnetFilter}" Watermark="e.g. 10.1.0.0/16" />
+                        </StackPanel>
+                      </Grid>
+
+                      <WrapPanel Orientation="Horizontal">
+                        <CheckBox Content="Traverse CDP/LLDP" IsChecked="{Binding Traverse}" Margin="0,0,14,4" />
+                        <CheckBox Content="Include APs" IsChecked="{Binding IncludeAps}" Margin="0,0,14,4" />
+                        <CheckBox Content="Vault failover" IsChecked="{Binding UseVaultAsFallback}" Margin="0,0,0,4" />
+                      </WrapPanel>
+
+                      <Grid ColumnDefinitions="*,8,*">
+                        <StackPanel Grid.Column="0" Spacing="3">
+                          <TextBlock Text="Parallel workers (1-32)" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                          <NumericUpDown Minimum="1" Maximum="32" Value="{Binding Workers}" FormatString="0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="3">
+                          <TextBlock Text="Max hops (0-32)" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                          <NumericUpDown Minimum="0" Maximum="32" Value="{Binding MaxHops}" FormatString="0" />
+                        </StackPanel>
+                      </Grid>
+
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="Capture output directory" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBox Text="{Binding CaptureDirectory}" FontSize="11.5" />
+                      </StackPanel>
+
+                      <Grid ColumnDefinitions="1.3*,8,1*" Margin="0,4,0,0">
+                        <Button Grid.Column="0" Classes="accent" Click="Capture" HorizontalAlignment="Stretch" Cursor="Hand">
+                          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                            <ui:SymbolIcon Symbol="Play" FontSize="14" />
+                            <TextBlock Text="Start Live Capture" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Content="Export Captures ZIP" Click="CapturesZip" HorizontalAlignment="Stretch" Cursor="Hand" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Right Pane: Encrypted Credential Vault -->
+                  <Border Grid.Column="2" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1" CornerRadius="8" Padding="16">
+                    <StackPanel Spacing="10" IsEnabled="{Binding !IsVaultBusy}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ui:SymbolIcon Symbol="Permissions" FontSize="16" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <TextBlock Text="Encrypted Credential Vault" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+                      </StackPanel>
+
+                      <!-- Locked View -->
+                      <StackPanel IsVisible="{Binding !IsVaultUnlocked}" Spacing="8">
+                        <TextBox Text="{Binding VaultPassword}" PasswordChar="●"
+                                 Watermark="Master password (12+ chars for new vault)" />
+                        <TextBox Text="{Binding VaultConfirmation}" PasswordChar="●"
+                                 Watermark="Confirm master password" IsVisible="{Binding NeedsVaultCreation}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <Button Classes="accent" Command="{Binding UnlockVaultCommand}" Cursor="Hand">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <ui:SymbolIcon Symbol="Permissions" FontSize="13" />
+                              <TextBlock Text="Unlock Vault" IsVisible="{Binding !NeedsVaultCreation}" />
+                              <TextBlock Text="Create Vault" IsVisible="{Binding NeedsVaultCreation}" />
+                            </StackPanel>
+                          </Button>
+                          <Button Content="Erase &amp; Reset" Command="{Binding ResetVaultCommand}"
+                                  IsVisible="{Binding !NeedsVaultCreation}" Cursor="Hand" />
+                        </StackPanel>
+                      </StackPanel>
+
+                      <!-- Unlocked View -->
+                      <StackPanel IsVisible="{Binding IsVaultUnlocked}" Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="Add or update a credential preset (stored AES-256 encrypted)"
+                                     FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                          <Button Grid.Column="1" Content="Lock Vault" Command="{Binding LockVaultCommand}" Cursor="Hand" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,8,*">
+                          <TextBox Grid.Column="0" Text="{Binding NewCredProfileName}" Watermark="Profile name or IP" />
+                          <TextBox Grid.Column="2" Text="{Binding NewCredUsername}" Watermark="Device username" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,8,*">
+                          <TextBox Grid.Column="0" Text="{Binding NewCredPassword}" PasswordChar="●" Watermark="Device password" />
+                          <TextBox Grid.Column="2" Text="{Binding NewCredSecret}" PasswordChar="●" Watermark="Enable secret (opt)" />
+                        </Grid>
+                        <Button Classes="accent" Content="Save Credential Preset" Command="{Binding SaveNewCredentialCommand}"
+                                HorizontalAlignment="Left" Cursor="Hand" />
+
+                        <DataGrid ItemsSource="{Binding StoredCredentials}" x:DataType="svc:CredentialProfile"
+                                  AutoGenerateColumns="False" MaxHeight="190" IsVisible="{Binding HasStoredCredentials}">
+                          <DataGrid.Columns>
+                            <DataGridTextColumn Header="Profile" Binding="{Binding Name}" Width="1.2*" MinWidth="90" FontWeight="SemiBold" />
+                            <DataGridTextColumn Header="User" Binding="{Binding Username}" Width="1.0*" MinWidth="80" />
+                            <DataGridTemplateColumn Header="Actions" Width="1.4*" MinWidth="130">
+                              <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="svc:CredentialProfile">
+                                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Button Content="Apply" MinHeight="26" Height="26" Padding="8,0" FontSize="11"
+                                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ApplyCredentialToActiveCommand}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Content="Delete" MinHeight="26" Height="26" Padding="8,0" FontSize="11"
+                                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteStoredCredentialCommand}"
+                                            CommandParameter="{Binding}" />
+                                  </StackPanel>
+                                </DataTemplate>
+                              </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                          </DataGrid.Columns>
+                        </DataGrid>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </ScrollViewer>
+            </Grid>
+          </Border>
         </Grid>
       </Grid>
-
-      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
-        <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="120" />
-          <Button Content="Cancel" Command="{Binding CancelCommand}" IsEnabled="{Binding IsBusy}" />
-          <TextBlock Text="By Yash Nalawde" FontSize="11" VerticalAlignment="Center"
-                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-        </StackPanel>
-      </Grid>
-    </Grid>
-  </LayoutTransformControl>
+    </LayoutTransformControl>
+  </Grid>
 </Window>

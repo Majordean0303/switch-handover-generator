@@ -1,6 +1,6 @@
 # Switch Handover Generator
 
-Parse Cisco Catalyst switch configurations, wireless AP operational logs, and live network discovery sessions into client-ready technical deliverables. Audit infrastructure health, verify interface evidence, trace multi-tier physical connections, and export presentation-grade Excel workbooks and Microsoft Visio diagrams.
+Parse Cisco Catalyst switch configurations, wireless AP operational logs, and live network discovery sessions into client-ready technical deliverables. Audit infrastructure health, verify interface evidence, trace multi-tier physical connections, and export presentation-grade Excel workbooks and interactive Draw.io (`.drawio`) topology diagrams.
 
 [![Version](https://img.shields.io/badge/version-2.0.0-0078D4.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555555.svg)](#download)
@@ -59,7 +59,7 @@ Standalone single-file executables are self-contained and do not require a pre-i
 1. **Ingest Evidence:** Drag and drop PuTTY/SecureCRT text logs, a folder of configuration files, or a `.zip` backup into the source input box.
 2. **Execute Analysis:** Set the Site name (e.g., `HQ-DataCenter`) and click **Analyze captures**. The engine parses inventories, links, VLANs, and hardware optics.
 3. **Inspect Diagnostics:** Navigate across the 8 data tables (**Devices**, **Neighbor ports**, **SFP inventory**, **Complete port config**, **VLANs & Subnets**, **Port capacity**, **Port-Channels**, **Health audit**) or drag nodes in the interactive **Topology** canvas.
-4. **Export Handover:** Click **Excel** for the comprehensive workbook, **Visio** for Microsoft Visio (`.vsdx`) diagrams, or **Report ZIP** for the complete deliverable archive.
+4. **Export Handover:** Click **Excel (.xlsx)** for the comprehensive workbook, **Draw.io (.drawio)** for interactive topology diagrams, or **Report ZIP** for the complete deliverable archive.
 
 ---
 
@@ -133,7 +133,7 @@ The built-in audit engine validates operational health across 5 core categories:
 | :--- | :--- | :--- | :--- |
 | **Complete Handover Workbook** | `.xlsx` | Network Engineering & Operations | 8 formatted worksheets with auto-filters and zebra styling |
 | **Granular Reports** | `.csv` | Automation & Asset Management | Export individual data tables (switches, ports, SFPs, audit) |
-| **Network Topology** | `.vsdx` | Architects & Documentation Teams | OpenXML Microsoft Visio diagram preserving canvas layout |
+| **Network Topology** | `.drawio` | Architects & Documentation Teams | Orthogonal Draw.io topology diagram preserving canvas layout |
 | **Deliverable Bundle** | `.zip` | Project Handover Delivery | Complete package containing Excel workbook and all 8 CSVs |
 
 ### Handover Workbook Sheets
@@ -167,13 +167,13 @@ The command-line interface (`SwitchHandover.Cli`) provides headless automation f
 | `--excel-full <path>` | Full 8-sheet Excel report | `artifacts/handover_full.xlsx` |
 | `--csv <path>` | Granular CSV report output | `artifacts/audit.csv` |
 | `--csv-kind <type>` | CSV report kind | `ports` (options: `switches`, `sfp`, `allports`, `vlans`, `capacity`, `portchannels`, `audit`) |
-| `--vsdx <path>` | Microsoft Visio network topology diagram | `artifacts/topology.vsdx` |
+| `--drawio <path>` | Draw.io interactive network topology diagram | `artifacts/topology.drawio` |
 | `--bundle <path>` | Complete report bundle ZIP package | `artifacts/bundle.zip` |
 | `--no-sfp` | Exclude SFP optical inventory from report | Flag |
 | `--no-all-ports` | Exclude complete port configuration from report | Flag |
 
 ```bash
-# Example: Generate complete 8-sheet Excel report, audit CSV, and Visio diagram
+# Example: Generate complete 8-sheet Excel report, audit CSV, and Draw.io diagram
 dotnet run --project SwitchHandover.Cli -- \
   --input "SwitchHandover.Tests/Fixtures/access.txt" \
   --location "HQ-DataCenter" \
@@ -181,7 +181,7 @@ dotnet run --project SwitchHandover.Cli -- \
   --mgmt-vlan 10 \
   --excel-full "artifacts/handover_full.xlsx" \
   --csv "artifacts/audit.csv" --csv-kind audit \
-  --vsdx "artifacts/topology.vsdx" \
+  --drawio "artifacts/topology.drawio" \
   --bundle "artifacts/reports.zip"
 ```
 

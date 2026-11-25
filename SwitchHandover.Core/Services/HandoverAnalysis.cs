@@ -8,6 +8,7 @@ using VisioCreator.Core.Models;
 using VisioCreator.Core.Parsing;
 using VisioCreator.Export;
 using VisioCreator.Export.Configuration;
+using VisioCreator.Export.DrawIo;
 namespace SwitchHandover.Core.Services;
 
 public sealed record AnalysisOptions(string Location, string LocationType = "Branch", string? ManagementVlan = null, bool IncludeSfps = true, bool IncludeAllPorts = true);
@@ -31,8 +32,8 @@ public sealed record HandoverAnalysis(
     public void ExportCsv(string path, string type) =>
         WriteAtomic(path, p => HandoverExcelExporter.ExportCsv(p, type, Switches, Ports, Sfps, AllPorts, Vlans, Capacities, PortChannels, AuditFindings));
 
-    public void ExportVisio(string path) =>
-        WriteAtomic(path, p => new VisioExporter().Export(Graph, Layout.CreateSnapshot(), p, new VisioExportOptions { PagePerSite = false }));
+    public void ExportDrawIo(string path, bool bundlePortChannels = true) =>
+        WriteAtomic(path, p => new DrawIoExporter().Export(Graph, Layout.CreateSnapshot(), p, bundlePortChannels, new VisioExportOptions { PagePerSite = false, CanvasCardStyle = true }));
 
     public void ExportBundle(string path)
     {
@@ -171,6 +172,8 @@ public sealed record HandoverAnalysis(
                 Hostname = first.Hostname,
                 IpAddress = ips.Length == 1 ? ips[0] : null,
                 Model = first.Model,
+                SerialNumber = Known(first.SrNo) ? first.SrNo : null,
+                SoftwareVersion = Known(first.FirmwareVersion) ? first.FirmwareVersion : null,
                 Location = first.Location,
                 Role = role,
                 IsAp = role == "AP",

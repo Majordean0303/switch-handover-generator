@@ -1,37 +1,80 @@
 using System.Collections.ObjectModel;
+using Avalonia;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FluentAvalonia.UI.Controls;
 using SwitchHandover.Core.Models;
 using SwitchHandover.Core.Services;
 using VisioCreator.Core.Graph;
 using VisioCreator.Core.Layout;
+
 namespace SwitchHandover.Desktop;
 
 public partial class MainViewModel : UiOperation
 {
+    private readonly CredentialVault _vault = new();
+
+    // Window / Theme / Scaling state (System Default = 0)
+    [ObservableProperty] private int currentThemeIndex = 0; // 0 = System, 1 = Dark, 2 = Light
+    [ObservableProperty] private Symbol themeSymbol = Symbol.DarkTheme;
+    [ObservableProperty] private string themeButtonText = "System";
+    [ObservableProperty] private double detectedRenderScaling = 1.0;
+    [ObservableProperty] private int currentUiScaleIndex = 0; // 0 = Auto
+    [ObservableProperty] private double zoom = 1.0;
+    [ObservableProperty] private string uiScaleText = "100% (Auto)";
+
+    // Overlay visibility for centered Live SSH & Credential Vault card
+    [ObservableProperty] private bool isLiveSshOverlayOpen;
+
+    // Upper Horizontal Input Card properties
     [ObservableProperty] private string inputPaths = "";
     [ObservableProperty] private string site = "";
     [ObservableProperty] private string locationType = "Branch";
     [ObservableProperty] private string managementVlan = "";
     [ObservableProperty] private bool includeSfps = true;
     [ObservableProperty] private bool includeAllPorts = true;
+    [ObservableProperty] private string search = "";
+    [ObservableProperty] private int selectedTabIndex = 0;
+
+    // Live SSH Discovery properties
     [ObservableProperty] private string seed = "";
+    [ObservableProperty] private string seedCountText = "0 targets";
     [ObservableProperty] private string username = "";
     [ObservableProperty] private string password = "";
     [ObservableProperty] private string enableSecret = "";
+    [ObservableProperty] private bool useVaultAsFallback = true;
     [ObservableProperty] private bool traverse = true;
     [ObservableProperty] private bool includeAps = true;
     [ObservableProperty] private string subnetFilter = "";
     [ObservableProperty] private decimal workers = 5;
     [ObservableProperty] private decimal maxHops = 8;
-    [ObservableProperty] private string captureDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SwitchHandover", "Captures", DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+    [ObservableProperty] private string captureDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SwitchHandover", "Captures", DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+
+    // Encrypted Credential Vault properties
+    [ObservableProperty] private string vaultPassword = "";
+    [ObservableProperty] private string vaultConfirmation = "";
+    [ObservableProperty] private bool isVaultUnlocked;
+    [ObservableProperty] private bool isVaultBusy;
+    [ObservableProperty] private bool needsVaultCreation;
+    [ObservableProperty] private bool hasStoredCredentials;
+    [ObservableProperty] private string vaultStatus = "Vault locked. Enter master password to unlock.";
+    [ObservableProperty] private string newCredProfileName = "";
+    [ObservableProperty] private string newCredUsername = "";
+    [ObservableProperty] private string newCredPassword = "";
+    [ObservableProperty] private string newCredSecret = "";
+    [ObservableProperty] private CredentialProfile? selectedVaultPreset;
+    public ObservableCollection<CredentialProfile> StoredCredentials { get; } = [];
+
+    // Diagnostics & Topology Output properties
     [ObservableProperty] private string logs = "";
-    [ObservableProperty] private string search = "";
     [ObservableProperty] private string selectedCsvKind = "ports";
     [ObservableProperty] private DiagramLayout? diagram;
     [ObservableProperty] private TopologyGraph? graph;
     [ObservableProperty] private double diagramScale = 70;
-    [ObservableProperty] private double zoom = 1;
 
     public string[] LocationTypes { get; } = ["Branch", "DC", "DR", "Vendor"];
     public string[] CsvKinds { get; } = ["ports", "switches", "sfp", "allports", "vlans", "capacity", "portchannels", "audit"];
@@ -49,6 +92,239 @@ public partial class MainViewModel : UiOperation
 
     AnalysisOptions Options => new(Site, LocationType, string.IsNullOrWhiteSpace(ManagementVlan) ? null : ManagementVlan, IncludeSfps, IncludeAllPorts);
 
+    public MainViewModel()
+    {
+        SetTheme(0); // Default to System theme
+        RefreshStoredCredentials();
+
+        if (Application.Current != null)
+        {
+            Application.Current.ActualThemeVariantChanged += (_, _) =>
+            {
+                if (CurrentThemeIndex == 0)
+                    Dispatcher.UIThread.Post(() => UpdateThemeState(0));
+            };
+        }
+    }
+
+    public void SetTheme(int themeIndex)
+    {
+        CurrentThemeIndex = themeIndex;
+        if (Application.Current != null)
+        {
+            Application.Current.RequestedThemeVariant = themeIndex switch
+            {
+                1 => ThemeVariant.Dark,
+                2 => ThemeVariant.Light,
+                _ => ThemeVariant.Default
+            };
+        }
+        UpdateThemeState(themeIndex);
+    }
+
+    private void UpdateThemeState(int themeIndex)
+    {
+        if (themeIndex == 2)
+        {
+            ThemeSymbol = Symbol.Highlight;
+            ThemeButtonText = "Light Mode";
+        }
+        else if (themeIndex == 1)
+        {
+            ThemeSymbol = Symbol.DarkTheme;
+            ThemeButtonText = "Dark Mode";
+        }
+        else
+        {
+            bool isActuallyDark = Application.Current?.ActualThemeVariant != ThemeVariant.Light;
+            ThemeSymbol = isActuallyDark ? Symbol.DarkTheme : Symbol.Highlight;
+            ThemeButtonText = isActuallyDark ? "Dark (System)" : "Light (System)";
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleTheme() => SetTheme((CurrentThemeIndex + 1) % 3);
+
+    public void SetDetectedRenderScaling(double renderScaling)
+    {
+        DetectedRenderScaling = renderScaling;
+        if (CurrentUiScaleIndex == 0) ApplyAutoScaling();
+    }
+
+    private void ApplyAutoScaling()
+    {
+        Zoom = DetectedRenderScaling switch
+        {
+            >= 1.75 => 0.75,
+            >= 1.35 => 0.85,
+            _ => 1.00
+        };
+        UiScaleText = $"{(int)Math.Round(Zoom * 100)}% (Auto)";
+    }
+
+    [RelayCommand]
+    private void ZoomIn()
+    {
+        CurrentUiScaleIndex = -1;
+        Zoom = Math.Clamp(Math.Round(Zoom + 0.05, 2), 0.70, 1.35);
+        UiScaleText = $"{(int)Math.Round(Zoom * 100)}%";
+    }
+
+    [RelayCommand]
+    private void ZoomOut()
+    {
+        CurrentUiScaleIndex = -1;
+        Zoom = Math.Clamp(Math.Round(Zoom - 0.05, 2), 0.70, 1.35);
+        UiScaleText = $"{(int)Math.Round(Zoom * 100)}%";
+    }
+
+    [RelayCommand]
+    private void ResetZoom()
+    {
+        CurrentUiScaleIndex = 0;
+        ApplyAutoScaling();
+    }
+
+    [RelayCommand]
+    private void OpenLiveSshOverlay() => IsLiveSshOverlayOpen = true;
+
+    [RelayCommand]
+    private void CloseLiveSshOverlay()
+    {
+        if (!IsBusy) IsLiveSshOverlayOpen = false;
+    }
+
+    partial void OnSeedChanged(string value)
+    {
+        var count = IpTargetParser.ExpandTargets(value).Count;
+        SeedCountText = count == 1 ? "1 target" : $"{count} targets";
+    }
+
+    partial void OnSelectedVaultPresetChanged(CredentialProfile? value)
+    {
+        if (value != null) ApplyCredentialToActive(value);
+    }
+
+    public void RefreshStoredCredentials()
+    {
+        SelectedVaultPreset = null;
+        StoredCredentials.Clear();
+        try
+        {
+            NeedsVaultCreation = !_vault.Exists;
+            IsVaultUnlocked = _vault.IsUnlocked;
+            foreach (var p in _vault.LoadAllCredentials()) StoredCredentials.Add(p);
+            VaultStatus = IsVaultUnlocked
+                ? $"Vault unlocked ({StoredCredentials.Count} profile{(StoredCredentials.Count == 1 ? "" : "s")})."
+                : (NeedsVaultCreation ? "No vault yet. Create a 12+ character master password." : "Vault locked. Enter master password to unlock.");
+        }
+        catch (Exception ex)
+        {
+            VaultStatus = ex.Message;
+        }
+        HasStoredCredentials = StoredCredentials.Count > 0;
+    }
+
+    [RelayCommand]
+    private async Task UnlockVaultAsync()
+    {
+        if (IsVaultBusy) return;
+        IsVaultBusy = true;
+        var pwd = VaultPassword;
+        try
+        {
+            if (!_vault.Exists && pwd != VaultConfirmation)
+                throw new InvalidOperationException("Master passwords do not match.");
+            await Task.Run(() => { if (_vault.Exists) _vault.Unlock(pwd); else _vault.Create(pwd); });
+            VaultStatus = "Vault unlocked for this session.";
+        }
+        catch (Exception ex) { VaultStatus = ex.Message; }
+        finally
+        {
+            VaultPassword = VaultConfirmation = "";
+            IsVaultBusy = false;
+            RefreshStoredCredentials();
+        }
+    }
+
+    [RelayCommand]
+    private void LockVault()
+    {
+        if (IsVaultBusy) return;
+        _vault.Lock();
+        Username = Password = EnableSecret = "";
+        NewCredProfileName = NewCredUsername = NewCredPassword = NewCredSecret = "";
+        VaultPassword = VaultConfirmation = "";
+        RefreshStoredCredentials();
+    }
+
+    [RelayCommand]
+    private async Task ResetVaultAsync()
+    {
+        if (IsVaultBusy) return;
+        IsVaultBusy = true;
+        try
+        {
+            await Task.Run(_vault.ResetVault);
+            Username = Password = EnableSecret = "";
+            NewCredProfileName = NewCredUsername = NewCredPassword = NewCredSecret = "";
+            VaultPassword = VaultConfirmation = "";
+        }
+        catch (Exception ex) { VaultStatus = ex.Message; }
+        finally
+        {
+            IsVaultBusy = false;
+            RefreshStoredCredentials();
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveNewCredentialAsync()
+    {
+        if (IsVaultBusy || !_vault.IsUnlocked) return;
+        if (string.IsNullOrWhiteSpace(NewCredProfileName) || string.IsNullOrWhiteSpace(NewCredUsername) || string.IsNullOrEmpty(NewCredPassword))
+        {
+            VaultStatus = "Profile name, username, and password are required.";
+            return;
+        }
+        var profile = new CredentialProfile(NewCredProfileName.Trim(), NewCredUsername.Trim(), NewCredPassword, NewCredSecret);
+        IsVaultBusy = true;
+        try
+        {
+            await Task.Run(() => _vault.SaveCredential(profile.Name, profile.Username, profile.Password, profile.Secret));
+            NewCredProfileName = NewCredUsername = NewCredPassword = NewCredSecret = "";
+            RefreshStoredCredentials();
+            VaultStatus = $"Saved credential '{profile.Name}'.";
+        }
+        catch (Exception ex) { VaultStatus = ex.Message; }
+        finally { IsVaultBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DeleteStoredCredentialAsync(CredentialProfile? profile)
+    {
+        if (profile == null || IsVaultBusy || !_vault.IsUnlocked) return;
+        IsVaultBusy = true;
+        try
+        {
+            await Task.Run(() => _vault.DeleteCredential(profile.Name));
+            RefreshStoredCredentials();
+            VaultStatus = $"Deleted '{profile.Name}'.";
+        }
+        catch (Exception ex) { VaultStatus = ex.Message; }
+        finally { IsVaultBusy = false; }
+    }
+
+    [RelayCommand]
+    private void ApplyCredentialToActive(CredentialProfile? profile)
+    {
+        if (profile == null || !_vault.IsUnlocked) return;
+        Username = profile.Username;
+        Password = profile.Password;
+        EnableSecret = profile.Secret;
+        VaultStatus = $"Applied '{profile.Name}' to active SSH session.";
+    }
+
     public void AddInputPaths(IEnumerable<string?> newPaths)
     {
         var existing = InputPaths.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -56,6 +332,9 @@ public partial class MainViewModel : UiOperation
                              .Distinct(StringComparer.OrdinalIgnoreCase);
         InputPaths = string.Join(Environment.NewLine, merged);
     }
+
+    [RelayCommand]
+    private void ClearInputs() => InputPaths = "";
 
     void AddLog(string message) => Logs += message + Environment.NewLine;
 
@@ -86,19 +365,19 @@ public partial class MainViewModel : UiOperation
 
         if (Analysis is not { } a) return;
 
-        foreach (var s in a.Switches.Where(s => Matches($"{s.Hostname} {s.IpAddress} {s.Model} {s.Location} {s.StackRole} {s.BootMode}")))
+        foreach (var s in a.Switches.Where(s => Matches($"{s.Hostname} {s.IpAddress} {s.Model} {s.Location} {s.StackRole} {s.BootMode} {s.SrNo}")))
             Switches.Add(s);
-        foreach (var p in a.Ports.Where(p => Matches($"{p.Hostname} {p.PortNo} {p.NeighbourHostname} {p.Description} {p.PortChannel} {p.VlanId}")))
+        foreach (var p in a.Ports.Where(p => Matches($"{p.Hostname} {p.PortNo} {p.NeighbourHostname} {p.Description} {p.PortChannel} {p.VlanId} {p.NeighbourDeviceIp}")))
             Ports.Add(p);
-        foreach (var p in a.AllPorts.Where(p => Matches($"{p.Hostname} {p.PortNo} {p.NeighbourHostname} {p.Description} {p.PortChannel} {p.VlanId}")))
+        foreach (var p in a.AllPorts.Where(p => Matches($"{p.Hostname} {p.PortNo} {p.NeighbourHostname} {p.Description} {p.PortChannel} {p.VlanId} {p.MediaType}")))
             AllPorts.Add(p);
-        foreach (var s in a.Sfps.Where(s => Matches($"{s.Hostname} {s.Interface} {s.Pid} {s.SerialNumber}")))
+        foreach (var s in a.Sfps.Where(s => Matches($"{s.Hostname} {s.Interface} {s.Pid} {s.SerialNumber} {s.Description}")))
             Sfps.Add(s);
-        foreach (var v in a.Vlans.Where(v => Matches($"{v.Hostname} {v.VlanId} {v.VlanName} {v.SviIpAddress}")))
+        foreach (var v in a.Vlans.Where(v => Matches($"{v.Hostname} {v.VlanId} {v.VlanName} {v.SviIpAddress} {v.GatewayVip}")))
             Vlans.Add(v);
         foreach (var c in a.Capacities.Where(c => Matches($"{c.Hostname} {c.DeviceIp} {c.Model} {c.Location}")))
             Capacities.Add(c);
-        foreach (var pc in a.PortChannels.Where(pc => Matches($"{pc.Hostname} {pc.BundleId} {pc.MemberPorts} {pc.PeerHostname}")))
+        foreach (var pc in a.PortChannels.Where(pc => Matches($"{pc.Hostname} {pc.BundleId} {pc.MemberPorts} {pc.PeerHostname} {pc.ProtocolMode}")))
             PortChannels.Add(pc);
         foreach (var af in a.AuditFindings.Where(af => Matches($"{af.Severity} {af.Category} {af.Hostname} {af.Target} {af.Finding}")))
             AuditFindings.Add(af);
@@ -117,14 +396,35 @@ public partial class MainViewModel : UiOperation
 
     public Task CaptureAsync() => RunAsync(async token =>
     {
-        if (string.IsNullOrWhiteSpace(Site)) throw new ArgumentException("Enter a site location first.");
+        if (string.IsNullOrWhiteSpace(Site)) throw new ArgumentException("Enter a site location in the top bar first.");
         var options = Options;
-        var seeds = Seed.Split(['\r', '\n', ',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var seeds = IpTargetParser.ExpandTargets(Seed);
+        if (seeds.Count == 0) throw new ArgumentException("Enter at least one seed IP, CIDR, or IP range.");
+
+        var credPool = new List<DeviceCredentials>();
+        if (!string.IsNullOrWhiteSpace(Username) && !string.IsNullOrEmpty(Password))
+            credPool.Add(new DeviceCredentials { Username = Username.Trim(), Password = Password, Secret = EnableSecret });
+
+        if (UseVaultAsFallback && _vault.IsUnlocked)
+        {
+            foreach (var p in _vault.LoadAllCredentials())
+            {
+                if (!credPool.Any(c => c.Username.Equals(p.Username, StringComparison.OrdinalIgnoreCase) && c.Password == p.Password))
+                    credPool.Add(new DeviceCredentials { Username = p.Username, Password = p.Password, Secret = p.Secret });
+            }
+        }
+
+        if (credPool.Count == 0)
+            throw new ArgumentException("Enter SSH credentials or unlock the Credential Vault with saved profiles.");
+
         var service = new BoundedLiveCapture(new SshTelnetSessionFactory());
-        var result = await service.RunAsync(seeds, new() { Username = Username, Password = Password, Secret = EnableSecret }, CaptureDirectory, new((int)Workers, (int)MaxHops, Traverse: Traverse, IncludeAps: IncludeAps, SubnetFilter: SubnetFilter), message => Dispatcher.UIThread.Post(() => Status = message), token);
+        var result = await service.RunAsync(seeds, credPool, CaptureDirectory,
+            new((int)Workers, (int)MaxHops, Traverse: Traverse, IncludeAps: IncludeAps, SubnetFilter: SubnetFilter),
+            message => Dispatcher.UIThread.Post(() => Status = message), token);
         foreach (var e in result.Errors) AddLog(e);
         InputPaths = string.Join(Environment.NewLine, result.Files);
-        if (result.Files.Count == 0) throw new IOException("No complete captures were collected. Inspect connection errors.");
+        if (result.Files.Count == 0) throw new IOException("No complete captures were collected. Inspect Evidence log.");
+        IsLiveSshOverlayOpen = false;
         SetAnalysis(await Task.Run(() => HandoverAnalysis.FromFiles(result.Files, options, token: token), token));
     });
 
@@ -137,7 +437,7 @@ public partial class MainViewModel : UiOperation
                 token.ThrowIfCancellationRequested();
                 ZipArchiveService.CreateBackupsZip(CaptureDirectory, path);
             }, token);
-            Status = "Captured logs exported.";
+            Status = "Captured logs exported: " + Path.GetFileName(path);
             return;
         }
         var analysis = Analysis ?? throw new InvalidOperationException("Analyze captures first.");
@@ -151,8 +451,7 @@ public partial class MainViewModel : UiOperation
                 case "xlsx": snapshot.ExportExcel(path, "full"); break;
                 case "csv": snapshot.ExportCsv(path, csvKind); break;
                 case "zip": snapshot.ExportBundle(path); break;
-                case "vsdx": snapshot.ExportVisio(path); break;
-                case "captures": ZipArchiveService.CreateBackupsZip(CaptureDirectory, path); break;
+                case "drawio": snapshot.ExportDrawIo(path); break;
             }
         }, token);
         Status = "Export saved: " + Path.GetFileName(path);
@@ -162,7 +461,9 @@ public partial class MainViewModel : UiOperation
     {
         if (Analysis is { } a && !IsBusy)
         {
-            Diagram = DiagramLayoutEngine.Build(a.Layout.Nodes.Values.Select(n => new DiagramNode(n.Id, n.Role, n.Location)), a.Layout.Links.Select(l => new DiagramLink(l.Id, l.A, l.B, l.APort, l.BPort, l.Kind, l.PortChannelId, l.IsFiber, l.MediaType)));
+            Diagram = DiagramLayoutEngine.Build(
+                a.Layout.Nodes.Values.Select(n => new DiagramNode(n.Id, n.Role, n.Location)),
+                a.Layout.Links.Select(l => new DiagramLink(l.Id, l.A, l.B, l.APort, l.BPort, l.Kind, l.PortChannelId, l.IsFiber, l.MediaType)));
             Analysis = a with { Layout = Diagram };
         }
     }

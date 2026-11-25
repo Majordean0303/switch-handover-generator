@@ -3,24 +3,41 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using Avalonia.Styling;
+using Avalonia.VisualTree;
+
 namespace SwitchHandover.Desktop;
 
 public partial class MainWindow : Window
 {
     readonly MainViewModel _model = new();
+
     public MainWindow()
     {
         InitializeComponent();
         DataContext = _model;
+
+        UpdateTitleBarMetrics();
+        ConfigureResponsiveLayout();
+
         Closing += (_, _) => _model.CancelCommand.Execute(null);
+
+        ScalingChanged += (_, _) => _model.SetDetectedRenderScaling(RenderScaling);
+        Loaded += (_, _) => _model.SetDetectedRenderScaling(RenderScaling);
+
         KeyDown += (_, e) =>
         {
+            if (e.Key == Key.Escape && _model.IsLiveSshOverlayOpen && !_model.IsBusy)
+            {
+                _model.IsLiveSshOverlayOpen = false;
+                e.Handled = true;
+                return;
+            }
             if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
-            if (e.Key is Key.OemPlus or Key.Add) _model.Zoom = Math.Clamp(_model.Zoom + .1, .75, 1.5);
-            if (e.Key is Key.OemMinus or Key.Subtract) _model.Zoom = Math.Clamp(_model.Zoom - .1, .75, 1.5);
-            if (e.Key == Key.D0) _model.Zoom = 1;
+            if (e.Key is Key.OemPlus or Key.Add) { _model.ZoomInCommand.Execute(null); e.Handled = true; }
+            if (e.Key is Key.OemMinus or Key.Subtract) { _model.ZoomOutCommand.Execute(null); e.Handled = true; }
+            if (e.Key is Key.D0 or Key.NumPad0) { _model.ResetZoomCommand.Execute(null); e.Handled = true; }
         };
+
         AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
             e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -32,6 +49,76 @@ public partial class MainWindow : Window
                 _model.AddInputPaths(items.Select(i => i.TryGetLocalPath()));
             }
         });
+    }
+
+    private void UpdateTitleBarMetrics()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            TitleBarLeadingContent.Margin = new Thickness(14, 0, 0, 0);
+            TitleBarTrailingContent.Margin = new Thickness(0, 0, 142, 0);
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            TitleBarLeadingContent.Margin = new Thickness(78, 0, 0, 0);
+            TitleBarTrailingContent.Margin = new Thickness(0, 0, 14, 0);
+        }
+        else
+        {
+            TitleBarLeadingContent.Margin = new Thickness(14, 0, 0, 0);
+            TitleBarTrailingContent.Margin = new Thickness(0, 0, 14, 0);
+        }
+    }
+
+    private void ConfigureResponsiveLayout()
+    {
+        SizeChanged += (_, _) => UpdateHeaderLayout();
+        Opened += (_, _) =>
+        {
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            if (screen != null && WindowState == WindowState.Normal)
+            {
+                var area = screen.WorkingArea;
+                double scale = RenderScaling;
+                double availableWidth = Math.Max(1, area.Width / scale - 16);
+                double availableHeight = Math.Max(1, area.Height / scale - 16);
+                MinWidth = Math.Min(920, availableWidth);
+                MinHeight = Math.Min(620, availableHeight);
+                Width = Math.Min(Width, availableWidth);
+                Height = Math.Min(Height, availableHeight);
+            }
+            UpdateHeaderLayout();
+        };
+        UpdateHeaderLayout();
+    }
+
+    private void UpdateHeaderLayout()
+    {
+        DeveloperTag.IsVisible = Bounds.Width >= 960;
+        ThemeButtonLabel.IsVisible = Bounds.Width >= 780;
+    }
+
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.Pointer.IsPrimary ||
+            e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+            WindowState is not (WindowState.Normal or WindowState.Maximized) ||
+            e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) != null)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (e.ClickCount == 2 && CanResize)
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        else
+            BeginMoveDrag(e);
+    }
+
+    private void OnOverlayBackdropPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!_model.IsBusy)
+            _model.IsLiveSshOverlayOpen = false;
     }
 
     async Task Guard(Func<Task> task)
@@ -95,18 +182,12 @@ public partial class MainWindow : Window
     }
 
     async void Bundle(object? s, RoutedEventArgs e) => await Export("zip", "Handover_Reports.zip");
-    async void Visio(object? s, RoutedEventArgs e) => await Export("vsdx", "Handover_Topology.vsdx");
+    async void DrawIo(object? s, RoutedEventArgs e) => await Export("drawio", "Handover_Topology.drawio");
     async void CapturesZip(object? s, RoutedEventArgs e) => await Export("captures", "Switch_Backups.zip", "zip");
 
     void Reset(object? s, RoutedEventArgs e)
     {
         try { _model.ResetLayout(); }
         catch (Exception ex) { _model.Status = ex.Message; }
-    }
-
-    void ToggleTheme(object? s, RoutedEventArgs e)
-    {
-        if (Application.Current is { } app)
-            app.RequestedThemeVariant = app.ActualThemeVariant == ThemeVariant.Dark ? ThemeVariant.Light : ThemeVariant.Dark;
     }
 }

@@ -115,4 +115,12 @@ public static class PortKey
             .Replace("Loopback", "Lo")
             .Replace("Vlan", "Vl");
     }
+
+    public static string FormatChannel(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return string.Empty;
+        var value = id.Trim();
+        if (value.All(char.IsAsciiDigit)) return $"Po{value}";
+        return FormatShort(value);
+    }
 }

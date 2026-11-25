@@ -4,7 +4,7 @@ try
     string? Value(string key) { var i = Array.IndexOf(args, key); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
     if (args.Length == 0 || args.Contains("--help"))
     {
-        Console.WriteLine("SwitchHandover --input file-or-folder [--input archive.zip] --location Site [--location-type Branch|DC|DR|Vendor] [--mgmt-vlan 10] [--excel report.xlsx] [--excel-full full.xlsx] [--csv report.csv --csv-kind switches|ports|sfp|allports|vlans|capacity|portchannels|audit] [--vsdx topology.vsdx] [--bundle reports.zip] [--no-sfp] [--no-all-ports]. Offline core only; live capture is an explicit desktop action.");
+        Console.WriteLine("SwitchHandover --input file-or-folder [--input archive.zip] --location Site [--location-type Branch|DC|DR|Vendor] [--mgmt-vlan 10] [--excel report.xlsx] [--excel-full full.xlsx] [--csv report.csv --csv-kind switches|ports|sfp|allports|vlans|capacity|portchannels|audit] [--drawio topology.drawio] [--bundle reports.zip] [--no-sfp] [--no-all-ports]. Offline core only; live capture is an explicit desktop action.");
         return 0;
     }
     var inputs = new List<string>();
@@ -20,7 +20,7 @@ try
         ("--excel", p => analysis.ExportExcel(p)),
         ("--excel-full", p => analysis.ExportExcel(p, "full")),
         ("--csv", p => analysis.ExportCsv(p, Value("--csv-kind") ?? "ports")),
-        ("--vsdx", analysis.ExportVisio),
+        ("--drawio", p => analysis.ExportDrawIo(p)),
         ("--bundle", analysis.ExportBundle)
     })
     {

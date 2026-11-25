@@ -16,6 +16,92 @@ public class StencilManager
     public string? CustomStencilPath { get; set; }
     public bool HasCustomStencil => !string.IsNullOrEmpty(CustomStencilPath) && System.IO.File.Exists(CustomStencilPath) && _customMasters != null && _customMasters.Count > 0;
 
+    private static string NormalizeKey(string? s) =>
+        string.IsNullOrWhiteSpace(s)
+            ? string.Empty
+            : s.Trim().ToLowerInvariant().Replace(" ", "_").Replace("-", "_");
+
+    public static bool IsSupportedImageFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        string ext = System.IO.Path.GetExtension(path);
+        return ext.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string? ResolvePngPath(
+        string? stencilKey,
+        string? role,
+        IReadOnlyDictionary<string, string>? roleToPngMap,
+        string? customStencilPath = null)
+    {
+        var candidates = BuildLookupCandidates(stencilKey, role);
+
+        if (roleToPngMap is { Count: > 0 })
+        {
+            foreach (var candidate in candidates)
+            {
+                if (!roleToPngMap.TryGetValue(candidate, out var mappedPath) || string.IsNullOrWhiteSpace(mappedPath))
+                {
+                    var normCandidate = NormalizeKey(candidate);
+                    mappedPath = roleToPngMap
+                        .FirstOrDefault(kvp => NormalizeKey(kvp.Key) == normCandidate && !string.IsNullOrWhiteSpace(kvp.Value))
+                        .Value;
+                }
+
+                if (!string.IsNullOrWhiteSpace(mappedPath) &&
+                    System.IO.File.Exists(mappedPath) &&
+                    IsSupportedImageFile(mappedPath))
+                {
+                    return System.IO.Path.GetFullPath(mappedPath);
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(customStencilPath))
+        {
+            if (System.IO.Directory.Exists(customStencilPath))
+            {
+                var imageFiles = System.IO.Directory.EnumerateFiles(customStencilPath)
+                    .Where(IsSupportedImageFile)
+                    .ToList();
+
+                var normalizedCandidates = candidates
+                    .Select(NormalizeKey)
+                    .Where(k => !string.IsNullOrEmpty(k))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+
+                foreach (var cand in normalizedCandidates)
+                {
+                    var exact = imageFiles.FirstOrDefault(f => NormalizeKey(System.IO.Path.GetFileNameWithoutExtension(f)) == cand);
+                    if (exact != null) return System.IO.Path.GetFullPath(exact);
+                }
+            }
+            else if (System.IO.File.Exists(customStencilPath) && IsSupportedImageFile(customStencilPath))
+            {
+                return System.IO.Path.GetFullPath(customStencilPath);
+            }
+        }
+
+        return null;
+    }
+
+    private static List<string> BuildLookupCandidates(string? stencilKey, string? role)
+    {
+        var list = new List<string>();
+        void Add(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            list.Add(raw.Trim());
+            list.Add(NormalizeKey(raw));
+        }
+        Add(stencilKey);
+        Add(role);
+        return list;
+    }
+
     public StencilManager(ILogger<StencilManager>? logger = null)
     {
         _logger = logger ?? NullLogger<StencilManager>.Instance;

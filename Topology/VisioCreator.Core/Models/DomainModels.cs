@@ -27,6 +27,7 @@ public record Device
     public string? Model { get; set; }
     public string? DeviceType { get; set; }
     public string? SerialNumber { get; set; }
+    public string? SoftwareVersion { get; set; }
     public string? Location { get; set; }
     public string? StackId { get; set; }
     public string? Vendor { get; set; }
@@ -117,4 +118,38 @@ public class ValidationError
     public string Category { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public int? Row { get; set; }
+}
+
+public enum LabelPlacementMode
+{
+    Auto,
+    InsideShape,
+    BelowShape,
+    SplitModelInside
+}
+
+public sealed class DiagramLabelOptions
+{
+    public bool ShowHostname { get; set; } = true;
+    public bool ShowIpAddress { get; set; } = true;
+    public bool ShowModel { get; set; } = true;
+    public bool ShowRole { get; set; } = false;
+    public bool ShowSerialNumber { get; set; } = false;
+    public bool ShowLocation { get; set; } = false;
+    public bool ShowSoftwareVersion { get; set; } = false;
+    public string CustomTextTemplate { get; set; } = string.Empty;
+    public LabelPlacementMode Placement { get; set; } = LabelPlacementMode.Auto;
+
+    public DiagramLabelOptions Clone() => new()
+    {
+        ShowHostname = ShowHostname,
+        ShowIpAddress = ShowIpAddress,
+        ShowModel = ShowModel,
+        ShowRole = ShowRole,
+        ShowSerialNumber = ShowSerialNumber,
+        ShowLocation = ShowLocation,
+        ShowSoftwareVersion = ShowSoftwareVersion,
+        CustomTextTemplate = CustomTextTemplate,
+        Placement = Placement
+    };
 }
