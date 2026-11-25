@@ -9,6 +9,7 @@ namespace VisioCreator.Core.Parsing;
 
 public class ParsedBackup
 {
+    public string SourceDescription { get; set; } = "Configuration backup";
     public string Hostname { get; set; } = string.Empty;
     public string ManagementIp { get; set; } = string.Empty;
     public string Model { get; set; } = string.Empty;
@@ -21,6 +22,8 @@ public class ParsedBackup
     public Dictionary<string, string> InterfaceTransceivers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     
     public int UnparsedLineCount { get; set; }
+    public List<string> ParsingErrors { get; set; } = new();
+    public List<string> ParsingWarnings { get; set; } = new();
 }
 
 public class ParsedInterface
@@ -55,8 +58,131 @@ public class ParsedNeighbor
     public string Protocol { get; set; } = string.Empty; // CDP or LLDP
 }
 
-public class ConfigParser
+public partial class ConfigParser
 {
+    private const long MaxBackupFileBytes = 50L * 1024L * 1024L;
+    private const RegexOptions CiOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+
+    [GeneratedRegex(@"^(?:\d+\.\d+\.\d+\.\d+_)?([A-Za-z0-9_\-]+?)(?:_Switch)?$", CiOptions)]
+    private static partial Regex HostnameFromFilenameRegex();
+
+    [GeneratedRegex(@"[^\w\-]")]
+    private static partial Regex NonHostCharsRegex();
+
+    [GeneratedRegex(@"\x1B\[[0-9;]*[a-zA-Z]")]
+    private static partial Regex AnsiEscapeRegex();
+
+    [GeneratedRegex(@"^=~=~=~=~=~=~=~=~=~=~=\s*(?:PuTTY|MobaXterm|SecureCRT|TeraTerm).*=~=~=~=~=~=~=~=~=~=~=", CiOptions, 500)]
+    private static partial Regex PuTTYHeaderRegex();
+
+    [GeneratedRegex(@"^(?:\[[0-9\-\:\.\s]+\]\s*|(?:[0-9\-\:\.]+\s+)*)(?:[A-Za-z0-9_\-\.\:\(\)]+[#>]\s*|\s*)(sh(?:ow)?\s+[a-zA-Z0-9_\-\.\:\s\?]+)$", CiOptions, 500)]
+    private static partial Regex CliPromptAndCommandRegex();
+
+    [GeneratedRegex(@"^(?:\[[0-9\-\:\.\s]+\]\s*|(?:[0-9\-\:\.]+\s+)*)([A-Za-z0-9_\-\.]+)[#>]", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex CliPromptRegex();
+
+    [GeneratedRegex(@"^\s*(?:(?:\S+\(config[^\)]*\)#\s*)|(?:set\s+))?hostname\s+[""']?([A-Za-z0-9_\-\.]+)[""']?", CiOptions, 500)]
+    private static partial Regex ConfigHostnameRegex();
+
+    [GeneratedRegex(@"^Command:\s+(.*)$", CiOptions)]
+    private static partial Regex CustomCommandRegex();
+
+    [GeneratedRegex(@"^show\s+cdp\s+ne\S*\s+de", CiOptions)]
+    private static partial Regex ShowCdpDetailCmdRegex();
+
+    [GeneratedRegex(@"^show\s+lldp\s+ne\S*\s+de", CiOptions)]
+    private static partial Regex ShowLldpDetailCmdRegex();
+
+    [GeneratedRegex(@"^show\s+cdp\s+ne", CiOptions)]
+    private static partial Regex ShowCdpCmdRegex();
+
+    [GeneratedRegex(@"^show\s+lldp\s+ne", CiOptions)]
+    private static partial Regex ShowLldpCmdRegex();
+
+    [GeneratedRegex(@"Version\s+([\w\.\(\)]+)(?:,|\s)")]
+    private static partial Regex SoftwareVersionRegex();
+
+    [GeneratedRegex(@"[cC]isco\s+(\S+).+processor", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex HardwareProcessorRegex();
+
+    [GeneratedRegex(@"NAME:\s*""([^""]+)"",\s*DESCR:\s*""([^""]*)""", CiOptions)]
+    private static partial Regex InventoryNameDescrRegex();
+
+    [GeneratedRegex(@"^(Gi|Te|Twe|Fo|Hu|Fa|Eth)", CiOptions)]
+    private static partial Regex InventoryPortPrefixRegex();
+
+    [GeneratedRegex(@"PID:\s*([^, ]+)")]
+    private static partial Regex InventoryPidRegex();
+
+    [GeneratedRegex(@"SN:\s*(\S+)")]
+    private static partial Regex InventorySnRegex();
+
+    [GeneratedRegex(@"^([A-Za-z0-9\/\.\-]+)\s+.*?\s+(auto|\d+|a-\d+)\s+([A-Za-z0-9\/\.\-]+(?:\s+SFP)?)\s*$", CiOptions, 500)]
+    private static partial Regex InterfaceStatusRegex();
+
+    [GeneratedRegex(@"^(?:gi|fa|te|tw|fo|hu|eth|po)\d+(?:[\/\.]\d+)*$", CiOptions)]
+    private static partial Regex InterfaceNameAsDeviceRegex();
+
+    [GeneratedRegex(@"^(?:IP|IPv4)\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)")]
+    private static partial Regex CdpIpPlainRegex();
+
+    [GeneratedRegex(@"^(?:IP|IPv4)\s+[Aa]ddress\s*:\s*([\d\.]+)")]
+    private static partial Regex CdpIpAddressRegex();
+
+    [GeneratedRegex(@"Platform:\s*([^,]+),\s*Capabilities:\s*(.+)", CiOptions)]
+    private static partial Regex CdpPlatformCapsRegex();
+
+    [GeneratedRegex(@"Interface:\s*([^,]+),\s*Port ID \(outgoing port\):\s*(.+)")]
+    private static partial Regex CdpInterfaceRegex();
+
+    [GeneratedRegex(@"Device ID\s+Local\s+Adv\s+Time To\s+Capability", CiOptions)]
+    private static partial Regex SmallBizCdpHeaderRegex();
+
+    [GeneratedRegex(@"^\s*-{3,}(?:\s+-{3,}){6}\s*$")]
+    private static partial Regex SmallBizCdpSeparatorRegex();
+
+    [GeneratedRegex(@"-{3,}")]
+    private static partial Regex DashedColumnRegex();
+
+    [GeneratedRegex(@"^([A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)\s+(\d+)\s+([A-Za-z]+(?:\s+[A-Za-z]+)*)\s+((?:IP\s+Phone|\S+))\s+(Port\s+\d+|(?:Gig|Ten|Twe|Fas|Eth)\s+\d+(?:\/\d+)*|[A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)$", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex CdpIndentedNeighborRegex();
+
+    [GeneratedRegex(@"^(\S+)\s+([A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)\s+(\d+)\s+([A-Za-z]+(?:\s+[A-Za-z]+)*)\s+((?:IP\s+Phone|\S+))\s+(Port\s+\d+|(?:Gig|Ten|Twe|Fas|Eth)\s+\d+(?:\/\d+)*|[A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)$", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex CdpSingleLineNeighborRegex();
+
+    [GeneratedRegex(@"^\d+\.\d+\.\d+\.\d+")]
+    private static partial Regex LeadingIpv4Regex();
+
+    [GeneratedRegex(@"^(.+?)(Gi\d+\S*|Te\d+\S*|Twe\d+\S*|Fa\d+\S*|Eth\d+\S*)\s+(\d+)\s+(?:([A-Za-z,]+(?:\s+[A-Za-z,]+)*)\s+)?([A-Za-z0-9\/\.\-]+)\s*$", RegexOptions.CultureInvariant, 500)]
+    private static partial Regex LldpConcatNeighborRegex();
+
+    [GeneratedRegex(@"^(?:[B,RWTHSO]+|\d+)$")]
+    private static partial Regex LldpCapabilityTokenRegex();
+
+    [GeneratedRegex(@"^[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}$")]
+    private static partial Regex CiscoMacRegex();
+
+    [GeneratedRegex(@"^[0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5}$")]
+    private static partial Regex ColonDashMacRegex();
+
+    [GeneratedRegex(@"^[0-9a-fA-F]{12}$")]
+    private static partial Regex RawMacRegex();
+
+    [GeneratedRegex(@"-(?:D|L)\d{3,}", CiOptions)]
+    private static partial Regex ClientHostSuffixRegex();
+
+    [GeneratedRegex(@"^(?:[A-Z0-9]+-(?:D|L)\d+|DESKTOP-[A-Z0-9]+|DELL[A-Z0-9\-]+|LAPTOP-[A-Z0-9]+|PC-[A-Z0-9]+)$", CiOptions)]
+    private static partial Regex ClientHostFullRegex();
+
+    [GeneratedRegex(@"^\s*(\d+)\s+([A-Za-z0-9\-]+)(?:\([^\)]*\))?\s+(?:[A-Za-z0-9\-]+)?\s+(.+)$")]
+    private static partial Regex EtherchannelSummaryRegex();
+
+    [GeneratedRegex(@"([A-Za-z]+[0-9\/\.\-]+)(?:\([^\)]*\))?")]
+    private static partial Regex EtherchannelPortRegex();
+
+    [GeneratedRegex(@"^([A-Za-z0-9\/\.\-]+)\s+([\d\.]+)\s+(?:YES|NO)\s+\S+\s+up\s+up", CiOptions)]
+    private static partial Regex IpInterfaceBriefRegex();
+
     private readonly Action<string, int, string> _unparsedLogger;
 
     public ConfigParser(Action<string, int, string>? unparsedLogger = null)
@@ -66,15 +192,52 @@ public class ConfigParser
 
     public static string NormalizeInterfaceName(string name) => PortKey.Normalize(name);
 
+    internal static bool IsLikelyBinaryFile(string filePath)
+    {
+        try
+        {
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            byte[] buffer = new byte[4096];
+            int read = stream.Read(buffer, 0, buffer.Length);
+            if (read == 0) return false;
+
+            // Allow UTF-16 / UTF-32 files identified by BOM.
+            if (read >= 2 && ((buffer[0] == 0xFF && buffer[1] == 0xFE) || (buffer[0] == 0xFE && buffer[1] == 0xFF)))
+                return false;
+
+            for (int i = 0; i < read; i++)
+            {
+                if (buffer[i] == 0) return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public ParsedBackup ParseFile(string filePath, string[]? mgmtIpOrder = null)
     {
         mgmtIpOrder ??= new[] { "mgmt", "vlan", "loopback" };
-        var backup = new ParsedBackup();
+        var backup = new ParsedBackup { SourceDescription = $"Backup {Path.GetFileName(filePath)}" };
         
         try
         {
+            var info = new FileInfo(filePath);
+            if (info.Length == 0) return backup;
+            if (info.Length > MaxBackupFileBytes)
+            {
+                backup.ParsingWarnings.Add($"Skipped oversized file '{Path.GetFileName(filePath)}' ({info.Length / (1024 * 1024)} MB).");
+                return backup;
+            }
+            if (IsLikelyBinaryFile(filePath))
+            {
+                return backup;
+            }
+
             var lines = File.ReadAllLines(filePath);
-            var sections = SplitIntoSections(lines);
+            var sections = SplitIntoSections(lines, out var promptHost, out var configHost);
             
             foreach (var section in sections)
             {
@@ -83,10 +246,17 @@ public class ConfigParser
 
             DetermineManagementIp(backup, mgmtIpOrder);
             LinkPortChannels(backup);
+
+            ApplyHostnameFallbacks(backup, filePath, promptHost, configHost);
+
+            if (string.IsNullOrWhiteSpace(backup.Hostname))
+            {
+                backup.ParsingWarnings.Add($"No valid hostname detected in backup '{Path.GetFileName(filePath)}'.");
+            }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // The parser never throws on bad input
+            backup.ParsingErrors.Add($"Error reading backup '{Path.GetFileName(filePath)}': {ex.Message}");
         }
 
         return backup;
@@ -95,12 +265,12 @@ public class ConfigParser
     public ParsedBackup ParseText(string text, string identifier = "live_session", string[]? mgmtIpOrder = null)
     {
         mgmtIpOrder ??= new[] { "mgmt", "vlan", "loopback" };
-        var backup = new ParsedBackup();
+        var backup = new ParsedBackup { SourceDescription = $"Capture {Path.GetFileName(identifier)}" };
         
         try
         {
             var lines = text.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
-            var sections = SplitIntoSections(lines);
+            var sections = SplitIntoSections(lines, out var promptHost, out var configHost);
             
             foreach (var section in sections)
             {
@@ -109,13 +279,71 @@ public class ConfigParser
 
             DetermineManagementIp(backup, mgmtIpOrder);
             LinkPortChannels(backup);
+
+            ApplyHostnameFallbacks(backup, identifier, promptHost, configHost);
+
+            if (string.IsNullOrWhiteSpace(backup.Hostname))
+            {
+                backup.ParsingWarnings.Add($"No valid hostname detected in session '{identifier}'.");
+            }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // The parser never throws on bad input
+            backup.ParsingErrors.Add($"Error parsing text session '{identifier}': {ex.Message}");
         }
 
         return backup;
+    }
+
+    private void ApplyHostnameFallbacks(ParsedBackup backup, string identifier, string? promptHost, string? configHost)
+    {
+        if (string.IsNullOrEmpty(backup.Hostname) ||
+            !IsValidCiscoDeviceId(backup.Hostname) ||
+            backup.Hostname.Equals("cisco", StringComparison.OrdinalIgnoreCase) ||
+            backup.Hostname.Equals("switch", StringComparison.OrdinalIgnoreCase) ||
+            backup.Hostname.Equals("router", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!string.IsNullOrEmpty(configHost) &&
+                !configHost.Equals("cisco", StringComparison.OrdinalIgnoreCase) &&
+                !configHost.Equals("switch", StringComparison.OrdinalIgnoreCase) &&
+                !configHost.Equals("router", StringComparison.OrdinalIgnoreCase))
+            {
+                backup.Hostname = configHost;
+            }
+            else if (!string.IsNullOrEmpty(promptHost) &&
+                     !promptHost.Equals("cisco", StringComparison.OrdinalIgnoreCase) &&
+                     !promptHost.Equals("switch", StringComparison.OrdinalIgnoreCase) &&
+                     !promptHost.Equals("router", StringComparison.OrdinalIgnoreCase))
+            {
+                backup.Hostname = promptHost;
+            }
+            else
+            {
+                var fname = Path.GetFileNameWithoutExtension(identifier);
+                var m = HostnameFromFilenameRegex().Match(fname);
+                if (m.Success && !string.IsNullOrWhiteSpace(m.Groups[1].Value) &&
+                    !m.Groups[1].Value.Equals("cisco", StringComparison.OrdinalIgnoreCase) &&
+                    !m.Groups[1].Value.Equals("switch", StringComparison.OrdinalIgnoreCase) &&
+                    !m.Groups[1].Value.Equals("router", StringComparison.OrdinalIgnoreCase))
+                {
+                    backup.Hostname = m.Groups[1].Value.Replace('=', '-');
+                }
+                else if (!string.IsNullOrEmpty(backup.ManagementIp))
+                {
+                    backup.Hostname = backup.ManagementIp;
+                }
+                else if (backup.Neighbors.Count > 0 || backup.Interfaces.Count > 0)
+                {
+                    var cleanName = NonHostCharsRegex().Replace(fname, "_").Trim('_');
+                    if (!string.IsNullOrEmpty(cleanName) &&
+                        !cleanName.Equals("cisco", StringComparison.OrdinalIgnoreCase) &&
+                        !cleanName.Equals("switch", StringComparison.OrdinalIgnoreCase))
+                    {
+                        backup.Hostname = cleanName;
+                    }
+                }
+            }
+        }
     }
 
     private void DetermineManagementIp(ParsedBackup backup, string[] order)
@@ -161,39 +389,71 @@ public class ConfigParser
         }
     }
 
-    private List<Section> SplitIntoSections(string[] lines)
+    private List<Section> SplitIntoSections(string[] lines, out string? promptHost, out string? configHost)
     {
         var sections = new List<Section>();
         Section? current = null;
+        promptHost = null;
+        configHost = null;
         
         for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i];
-            
+            var rawLine = lines[i];
+            if (string.IsNullOrWhiteSpace(rawLine)) continue;
+
+            // Strip ANSI escapes and carriage return artifacts common in terminal/PuTTY/MobaXterm logs
+            var line = (rawLine.IndexOf('\x1B') >= 0 ? AnsiEscapeRegex().Replace(rawLine, "") : rawLine).TrimEnd('\r');
+            if (line.StartsWith("=~=~", StringComparison.Ordinal) && PuTTYHeaderRegex().IsMatch(line)) continue;
+
+            // Extract hostname from config statements (e.g. "hostname SW1", "Switch(config)# hostname SW1", "set hostname "SW1"")
+            if (line.Contains("hostname", StringComparison.OrdinalIgnoreCase))
+            {
+                var cfgHostMatch = ConfigHostnameRegex().Match(line);
+                if (cfgHostMatch.Success)
+                {
+                    var cand = cfgHostMatch.Groups[1].Value.Trim(' ', '"', '\'', ';');
+                    if (string.IsNullOrEmpty(configHost) &&
+                        IsValidCiscoDeviceId(cand) && 
+                        !cand.Equals("Switch", StringComparison.OrdinalIgnoreCase) && 
+                        !cand.Equals("Router", StringComparison.OrdinalIgnoreCase) &&
+                        !cand.Equals("cisco", StringComparison.OrdinalIgnoreCase))
+                    {
+                        configHost = cand;
+                    }
+                }
+            }
+
+            // Extract hostname from CLI prompt (e.g. "SW1#", "JSW-AKZO-THANE-ACCESS-SW18#", "APACC3.E551.8FA0>")
+            if (line.IndexOf('#') >= 0 || line.IndexOf('>') >= 0)
+            {
+                var pMatch = CliPromptRegex().Match(line);
+                if (pMatch.Success)
+                {
+                    var cand = pMatch.Groups[1].Value.Trim();
+                    if (IsValidCiscoDeviceId(cand) && 
+                        !cand.Equals("Switch", StringComparison.OrdinalIgnoreCase) && 
+                        !cand.Equals("Router", StringComparison.OrdinalIgnoreCase) &&
+                        !cand.Equals("cisco", StringComparison.OrdinalIgnoreCase))
+                    {
+                        promptHost = cand;
+                    }
+                }
+            }
+
             // Match custom headers
-            var customMatch = Regex.Match(line, @"^Command:\s+(.*)$", RegexOptions.IgnoreCase);
-            // Match typical CLI prompts like "JSW_SW1#sh run"
-            var cliMatch = Regex.Match(line, @"^\S+[#>]\s*(sh(?:ow)?\s+.*)$", RegexOptions.IgnoreCase);
+            var customMatch = line.StartsWith("Command:", StringComparison.OrdinalIgnoreCase)
+                ? CustomCommandRegex().Match(line)
+                : Match.Empty;
+            // Match CLI prompts or bare commands like "SW1#sh run", "sh run", "show cdp nei"
+            var cliMatch = line.Contains("sh", StringComparison.OrdinalIgnoreCase)
+                ? CliPromptAndCommandRegex().Match(line)
+                : Match.Empty;
 
             if (customMatch.Success || cliMatch.Success)
             {
                 if (current != null) sections.Add(current);
                 var cmdText = customMatch.Success ? customMatch.Groups[1].Value : cliMatch.Groups[1].Value;
-                var cmd = cmdText.Trim().ToLowerInvariant();
-                
-                if (cmd.StartsWith("sh ")) cmd = "show " + cmd.Substring(3).Trim();
-
-                if (cmd.StartsWith("show run")) cmd = "show running-config";
-                else if (cmd.StartsWith("show ver")) cmd = "show version";
-                else if (cmd.StartsWith("show inv")) cmd = "show inventory";
-                else if (cmd.StartsWith("show int") && (cmd.Contains("status") || cmd.Contains("stat"))) cmd = "show interfaces status";
-                else if (Regex.IsMatch(cmd, @"^show\s+cdp\s+ne\S*\s+de", RegexOptions.IgnoreCase)) cmd = "show cdp neighbors detail";
-                else if (Regex.IsMatch(cmd, @"^show\s+lldp\s+ne\S*\s+de", RegexOptions.IgnoreCase)) cmd = "show lldp neighbors detail";
-                else if (Regex.IsMatch(cmd, @"^show\s+cdp\s+ne", RegexOptions.IgnoreCase)) cmd = "show cdp neighbors";
-                else if (Regex.IsMatch(cmd, @"^show\s+lldp\s+ne", RegexOptions.IgnoreCase)) cmd = "show lldp neighbors";
-                else if (cmd.StartsWith("show etherchannel") || cmd.StartsWith("show ether-channel")) cmd = "show etherchannel summary";
-                else if (cmd.StartsWith("show ip int") || cmd.StartsWith("show ip interface")) cmd = "show ip interface brief";
-                
+                var cmd = NormalizeCommand(cmdText);
                 current = new Section { Command = cmd };
             }
             else if (current != null)
@@ -204,10 +464,61 @@ public class ConfigParser
                     current.Lines.Add(new LineInfo { Text = line, LineNumber = i + 1 });
                 }
             }
+            else
+            {
+                // Auto-detect raw config dumps (no "show run" command at top, e.g. from copy run tftp, .conf, .cfg)
+                if (IsRawConfigStartLine(line))
+                {
+                    current = new Section { Command = "show running-config" };
+                    current.Lines.Add(new LineInfo { Text = line, LineNumber = i + 1 });
+                }
+            }
         }
         if (current != null) sections.Add(current);
         
         return sections;
+    }
+
+    private static string NormalizeCommand(string cmdText)
+    {
+        var cmd = cmdText.Trim().ToLowerInvariant();
+        if (cmd.StartsWith("sh ")) cmd = "show " + cmd.Substring(3).Trim();
+
+        if (cmd.StartsWith("show run") || cmd.StartsWith("show config") || cmd.StartsWith("show running")) 
+            return "show running-config";
+        if (cmd.StartsWith("show ver")) 
+            return "show version";
+        if (cmd.StartsWith("show inv")) 
+            return "show inventory";
+        if (cmd.StartsWith("show int") && (cmd.Contains("status") || cmd.Contains("stat"))) 
+            return "show interfaces status";
+        if (ShowCdpDetailCmdRegex().IsMatch(cmd)) 
+            return "show cdp neighbors detail";
+        if (ShowLldpDetailCmdRegex().IsMatch(cmd)) 
+            return "show lldp neighbors detail";
+        if (ShowCdpCmdRegex().IsMatch(cmd)) 
+            return "show cdp neighbors";
+        if (ShowLldpCmdRegex().IsMatch(cmd)) 
+            return "show lldp neighbors";
+        if (cmd.StartsWith("show etherchannel") || cmd.StartsWith("show ether-channel") || cmd.StartsWith("show ether")) 
+            return "show etherchannel summary";
+        if (cmd.StartsWith("show ip int") || cmd.StartsWith("show ip interface")) 
+            return "show ip interface brief";
+
+        return cmd;
+    }
+
+    private static bool IsRawConfigStartLine(string line)
+    {
+        var trimmed = line.Trim();
+        return trimmed.StartsWith("Building configuration", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("Current configuration", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("! Last configuration change", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("version 1", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("hostname ", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("service timestamps", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("service password", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("config system global", StringComparison.OrdinalIgnoreCase);
     }
 
     private void ParseSection(Section section, ParsedBackup backup, string filePath)
@@ -229,11 +540,11 @@ public class ConfigParser
         foreach (var line in section.Lines)
         {
             var text = line.Text;
-            var verMatch = Regex.Match(text, @"Version\s+([\w\.\(\)]+)(?:,|\s)");
+            var verMatch = SoftwareVersionRegex().Match(text);
             if (verMatch.Success && string.IsNullOrEmpty(backup.SoftwareVersion)) 
                 backup.SoftwareVersion = verMatch.Groups[1].Value;
 
-            var hwMatch = Regex.Match(text, @"[cC]isco\s+(\S+).+processor");
+            var hwMatch = HardwareProcessorRegex().Match(text);
             if (hwMatch.Success && string.IsNullOrEmpty(backup.Model))
                 backup.Model = hwMatch.Groups[1].Value;
         }
@@ -244,19 +555,19 @@ public class ConfigParser
         for (int i = 0; i < section.Lines.Count; i++)
         {
             var text = section.Lines[i].Text;
-            var nameMatch = Regex.Match(text, @"NAME:\s*""([^""]+)"",\s*DESCR:\s*""([^""]*)""", RegexOptions.IgnoreCase);
+            var nameMatch = InventoryNameDescrRegex().Match(text);
             if (nameMatch.Success)
             {
                 var name = nameMatch.Groups[1].Value.Trim();
                 var descr = nameMatch.Groups[2].Value.Trim();
-                if (Regex.IsMatch(name, @"^(Gi|Te|Twe|Fo|Hu|Fa|Eth)", RegexOptions.IgnoreCase))
+                if (InventoryPortPrefixRegex().IsMatch(name))
                 {
                     var normIntf = NormalizeInterfaceName(name);
                     string transceiverInfo = descr;
                     if (i + 1 < section.Lines.Count)
                     {
                         var nextText = section.Lines[i + 1].Text;
-                        var transPidMatch = Regex.Match(nextText, @"PID:\s*([^, ]+)");
+                        var transPidMatch = InventoryPidRegex().Match(nextText);
                         if (transPidMatch.Success)
                         {
                             transceiverInfo = $"{descr} ({transPidMatch.Groups[1].Value})";
@@ -268,10 +579,10 @@ public class ConfigParser
                 }
             }
 
-            var pidMatch = Regex.Match(text, @"PID:\s*([^, ]+)");
+            var pidMatch = InventoryPidRegex().Match(text);
             if (pidMatch.Success && string.IsNullOrEmpty(backup.Model)) backup.Model = pidMatch.Groups[1].Value;
 
-            var snMatch = Regex.Match(text, @"SN:\s*(\S+)");
+            var snMatch = InventorySnRegex().Match(text);
             if (snMatch.Success && string.IsNullOrEmpty(backup.SerialNumber)) backup.SerialNumber = snMatch.Groups[1].Value;
         }
     }
@@ -286,7 +597,7 @@ public class ConfigParser
                 text.StartsWith("==="))
                 continue;
 
-            var match = Regex.Match(text, @"^([A-Za-z0-9\/\.\-]+)\s+.*?\s+(auto|\d+|a-\d+)\s+([A-Za-z0-9\/\.\-]+(?:\s+SFP)?)\s*$", RegexOptions.IgnoreCase);
+            var match = InterfaceStatusRegex().Match(text);
             if (match.Success)
             {
                 var port = match.Groups[1].Value;
@@ -312,9 +623,42 @@ public class ConfigParser
             var text = lineInfo.Text.Trim();
             if (string.IsNullOrEmpty(text)) continue;
 
+            if (string.IsNullOrEmpty(backup.Model))
+            {
+                if (text.Contains("/ RCBS", StringComparison.OrdinalIgnoreCase) || text.Contains("CBS350", StringComparison.OrdinalIgnoreCase) || text.Contains("RCBS3.0", StringComparison.OrdinalIgnoreCase))
+                {
+                    backup.Model = "CBS350";
+                }
+                else if (text.StartsWith("#config-version=", StringComparison.OrdinalIgnoreCase))
+                {
+                    var ver = text.Substring(16).Split(new[] { ':', '-' })[0];
+                    if (!string.IsNullOrWhiteSpace(ver)) backup.Model = ver;
+                }
+            }
+            if (text.StartsWith("set alias ", StringComparison.OrdinalIgnoreCase))
+            {
+                var alias = text.Substring(10).Trim(' ', '"', '\'', ';');
+                if (alias.Contains("FortiGate", StringComparison.OrdinalIgnoreCase) || alias.StartsWith("FG", StringComparison.OrdinalIgnoreCase))
+                {
+                    backup.Model = alias;
+                }
+            }
+
             if (text.StartsWith("hostname ", StringComparison.OrdinalIgnoreCase))
             {
-                backup.Hostname = text.Substring(9).Trim();
+                var cand = text.Substring(9).Trim(' ', '"', '\'', '\r', '\n', ';');
+                if (IsValidCiscoDeviceId(cand))
+                {
+                    backup.Hostname = cand;
+                }
+            }
+            else if (text.StartsWith("set hostname ", StringComparison.OrdinalIgnoreCase))
+            {
+                var cand = text.Substring(13).Trim(' ', '"', '\'', '\r', '\n', ';');
+                if (string.IsNullOrEmpty(backup.Hostname) && IsValidCiscoDeviceId(cand))
+                {
+                    backup.Hostname = cand;
+                }
             }
             else if (text.StartsWith("interface ", StringComparison.OrdinalIgnoreCase))
             {
@@ -363,6 +707,61 @@ public class ConfigParser
         }
     }
 
+    public static readonly HashSet<string> InvalidHostKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "NAME:", "NAME", "PID", "PID:", "SN", "SN:", "DESCR", "DESCR:", "VID", "VID:",
+        "Power", "Supply", "PS1", "PS2", "PS3", "Status", "States", "Model", "Type",
+        "Capacity", "Fan", "Total", "System", "Module", "Voltage", "Current", "mV",
+        "Threshold", "Temperature", "Sensor", "SUCCEEDED", "UCCEEDED", "FAILED", "ERROR", "WARNING",
+        "INFO", "Configured", "Console", "Line", "Vlan", "VLAN", "Interface", "IP", "MAC",
+        "Address", "Speed", "Duplex", "Unknown", "na", "n/a", "none", "switch", "core",
+        "B", "D", "TP", "Port", "GE", "GigabitEthernet", "TenGigabitEthernet", "FastEthernet", "Ethernet",
+        "configure", "telephone;", "Repeater;", "Other", "Bridge;", "Router;", "Wlan", "DOCSIS", "Device"
+    };
+
+    public static bool IsValidCiscoDeviceId(string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId)) return false;
+        string d = deviceId.Trim();
+        if (d.Length < 2 || d.Length > 64) return false;
+        if (d.EndsWith(':') || d.Contains('"') || d.Contains('\'') || d.Contains('=')) return false;
+        if (d.IndexOfAny(new[] { '*', '\\', '/', '^', '$', '?', '[', ']', '(', ')' }) >= 0) return false;
+        if (int.TryParse(d, out _)) return false;
+        if (InvalidHostKeywords.Contains(d)) return false;
+        if (IsMacAddress(d)) return false;
+        if (d.Contains("SUCCEED", StringComparison.OrdinalIgnoreCase) || d.Contains("CCEEDED", StringComparison.OrdinalIgnoreCase)) return false;
+        if (d.Contains("CONFIG", StringComparison.OrdinalIgnoreCase)) return false;
+        if (InterfaceNameAsDeviceRegex().IsMatch(d)) return false;
+        return true;
+    }
+
+    public static bool IsValidCiscoInterface(string? port)
+    {
+        if (string.IsNullOrWhiteSpace(port)) return false;
+        string p = port.Trim();
+        if (p.Length < 2) return false;
+        if (p.EndsWith(':') || p.Contains('"') || p.Contains('\'') || p.Contains('=')) return false;
+        if (p.Equals("-", StringComparison.OrdinalIgnoreCase) ||
+            p.Equals("none", StringComparison.OrdinalIgnoreCase) ||
+            p.Equals("configure", StringComparison.OrdinalIgnoreCase) ||
+            p.Contains(";") ||
+            p.Contains("Repeater") ||
+            p.Contains("telephone") ||
+            p.Contains("Other")) return false;
+
+        return p.StartsWith("Gi", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("Fa", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("Te", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("Tw", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("Fo", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("Hu", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("Eth", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("Po", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("mgmt", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("Lo", StringComparison.OrdinalIgnoreCase) ||
+               p.StartsWith("Port", StringComparison.OrdinalIgnoreCase);
+    }
+
     private void ParseShowCdpNeighborsDetail(Section section, ParsedBackup backup, string filePath)
     {
         ParsedNeighbor? current = null;
@@ -371,13 +770,15 @@ public class ConfigParser
             var lineInfo = section.Lines[i];
             var text = lineInfo.Text.Trim();
             
-            if (text.StartsWith("Device ID: "))
+            if (text.StartsWith("Device ID: ", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("Device-ID: ", StringComparison.OrdinalIgnoreCase))
             {
                 if (current != null)
                 {
                     AddNeighbor(backup, current);
                 }
-                current = new ParsedNeighbor { Protocol = "CDP", RemoteHostname = text.Substring(11).Trim() };
+                string devId = text.Substring(text.IndexOf(':') + 1).Trim();
+                current = new ParsedNeighbor { Protocol = "CDP", RemoteHostname = devId };
             }
             else if (current != null)
             {
@@ -385,23 +786,42 @@ public class ConfigParser
                     current.RemoteIp = text.Substring(12).Trim();
                 else if (text.StartsWith("IPv4 Address: ", StringComparison.OrdinalIgnoreCase))
                     current.RemoteIp = text.Substring(14).Trim();
-                else if (Regex.IsMatch(text, @"^(?:IP|IPv4)\s+[Aa]ddress\s*:\s*([\d\.]+)"))
+                else if (CdpIpPlainRegex().Match(text) is { Success: true } ipPlainMatch)
                 {
-                    var ipM = Regex.Match(text, @"^(?:IP|IPv4)\s+[Aa]ddress\s*:\s*([\d\.]+)");
-                    current.RemoteIp = ipM.Groups[1].Value.Trim();
+                    current.RemoteIp = ipPlainMatch.Groups[1].Value.Trim();
                 }
-                else if (text.StartsWith("Platform: "))
+                else if (CdpIpAddressRegex().Match(text) is { Success: true } ipAddrMatch)
                 {
-                    var match = Regex.Match(text, @"Platform:\s*([^,]+),\s*Capabilities:\s*(.+)");
+                    current.RemoteIp = ipAddrMatch.Groups[1].Value.Trim();
+                }
+                else if (text.StartsWith("Platform: ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var match = CdpPlatformCapsRegex().Match(text);
                     if (match.Success)
                     {
                         current.Platform = match.Groups[1].Value.Trim();
                         current.Capabilities = match.Groups[2].Value.Trim();
                     }
+                    else
+                    {
+                        current.Platform = text.Substring(10).Trim();
+                    }
+                }
+                else if (text.StartsWith("Capabilities: ", StringComparison.OrdinalIgnoreCase))
+                {
+                    current.Capabilities = text.Substring(14).Trim();
+                }
+                else if (text.StartsWith("SysName: ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var sname = text.Substring(9).Trim();
+                    if (!string.IsNullOrEmpty(sname) && (!IsValidCiscoDeviceId(current.RemoteHostname) || IsMacAddress(current.RemoteHostname)))
+                    {
+                        current.RemoteHostname = sname;
+                    }
                 }
                 else if (text.StartsWith("Interface: "))
                 {
-                    var match = Regex.Match(text, @"Interface:\s*([^,]+),\s*Port ID \(outgoing port\):\s*(.+)");
+                    var match = CdpInterfaceRegex().Match(text);
                     if (match.Success)
                     {
                         current.LocalPort = NormalizeInterfaceName(match.Groups[1].Value.Trim());
@@ -434,6 +854,28 @@ public class ConfigParser
     {
         string? pendingHost = null;
 
+        // Support CBS350 / Small Business CDP table
+        bool isSmallBizCdp = false;
+        Match[]? sbColumns = null;
+        string[]? sbCells = null;
+        bool sbPlatformWrapped = false;
+
+        void FinishSbRow()
+        {
+            if (sbCells == null || !IsValidCiscoDeviceId(sbCells[0]) ||
+                !IsValidCiscoInterface(sbCells[1]) || !IsValidCiscoInterface(sbCells[6])) return;
+
+            var neighbor = new ParsedNeighbor
+            {
+                Protocol = "CDP",
+                RemoteHostname = sbCells[0],
+                LocalPort = NormalizeInterfaceName(sbCells[1]),
+                RemotePort = NormalizeInterfaceName(sbCells[6]),
+                Platform = sbCells[5]
+            };
+            AddNeighbor(backup, neighbor);
+        }
+
         for (int i = 0; i < section.Lines.Count; i++)
         {
             var text = section.Lines[i].Text.Trim();
@@ -446,10 +888,44 @@ public class ConfigParser
                 text.StartsWith("---") ||
                 text.StartsWith("==="))
             {
+                if (SmallBizCdpHeaderRegex().IsMatch(text))
+                {
+                    isSmallBizCdp = true;
+                }
+                if (isSmallBizCdp && sbColumns == null && SmallBizCdpSeparatorRegex().IsMatch(text))
+                {
+                    sbColumns = DashedColumnRegex().Matches(text).Cast<Match>().ToArray();
+                }
                 continue;
             }
 
-            var matchIndented = Regex.Match(text, @"^([A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)\s+(\d+)\s+([A-Za-z\s]+?)\s+((?:IP\s+Phone|[^\s]+))\s+(Port\s+\d+|(?:Gig|Ten|Twe|Fas|Eth)\s+\d+(?:\/\d+)*|[A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)$");
+            if (isSmallBizCdp && sbColumns != null)
+            {
+                var rawLine = section.Lines[i].Text;
+                var parts = sbColumns.Select(c => rawLine.Length <= c.Index ? "" :
+                    rawLine.Substring(c.Index, Math.Min(c.Length, rawLine.Length - c.Index)).Trim()).ToArray();
+                bool startsRow = parts.Length > 6 && IsValidCiscoInterface(parts[1]) &&
+                    int.TryParse(parts[2], out _) && int.TryParse(parts[3], out _);
+                if (startsRow)
+                {
+                    FinishSbRow();
+                    sbCells = parts;
+                    sbPlatformWrapped = parts[5].Length == sbColumns[5].Length;
+                }
+                else if (sbCells != null && parts.Length > 6 && parts[1].Length == 0 && parts[2].Length == 0 && parts[3].Length == 0)
+                {
+                    sbCells[0] += parts[0];
+                    sbCells[6] += parts[6];
+                    if (parts[5].Length > 0)
+                    {
+                        sbCells[5] += sbPlatformWrapped || sbCells[5].Length == 0 ? parts[5] : " " + parts[5];
+                        sbPlatformWrapped = parts[5].Length == sbColumns[5].Length;
+                    }
+                }
+                continue;
+            }
+
+            var matchIndented = !string.IsNullOrEmpty(pendingHost) ? CdpIndentedNeighborRegex().Match(text) : Match.Empty;
             if (matchIndented.Success && !string.IsNullOrEmpty(pendingHost))
             {
                 var localPort = NormalizeInterfaceName(matchIndented.Groups[1].Value.Trim());
@@ -477,7 +953,7 @@ public class ConfigParser
                 continue;
             }
 
-            var matchSingle = Regex.Match(text, @"^(\S+)\s+([A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)\s+(\d+)\s+([A-Za-z\s]+?)\s+((?:IP\s+Phone|[^\s]+))\s+(Port\s+\d+|(?:Gig|Ten|Twe|Fas|Eth)\s+\d+(?:\/\d+)*|[A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)$");
+            var matchSingle = CdpSingleLineNeighborRegex().Match(text);
             if (matchSingle.Success)
             {
                 var host = matchSingle.Groups[1].Value.Trim();
@@ -510,6 +986,11 @@ public class ConfigParser
             {
                 pendingHost = text;
             }
+        }
+
+        if (isSmallBizCdp)
+        {
+            FinishSbRow();
         }
     }
 
@@ -582,7 +1063,7 @@ public class ConfigParser
                     else if (i + 1 < section.Lines.Count)
                     {
                         var nextLine = section.Lines[i + 1].Text.Trim();
-                        if (Regex.IsMatch(nextLine, @"^\d+\.\d+\.\d+\.\d+"))
+                        if (LeadingIpv4Regex().IsMatch(nextLine))
                             current.RemoteIp = nextLine;
                     }
                 }
@@ -600,13 +1081,24 @@ public class ConfigParser
 
     private void ParseShowLldpNeighbors(Section section, ParsedBackup backup, string filePath)
     {
+        ParsedNeighbor? lastNeighbor = null;
+
         for (int i = 0; i < section.Lines.Count; i++)
         {
             var text = section.Lines[i].Text.Trim();
             if (string.IsNullOrEmpty(text) ||
                 text.StartsWith("Capability", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("System capability", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("B - Bridge", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("D - DOCSIS", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("TP - Two Ports", StringComparison.OrdinalIgnoreCase) ||
                 text.StartsWith("Device ID", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("Port ", StringComparison.OrdinalIgnoreCase) ||
                 text.StartsWith("Total ", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("GigabitEthernet", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("GE ", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("|", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("<CR>", StringComparison.OrdinalIgnoreCase) ||
                 text.StartsWith("(") ||
                 text.StartsWith("%") ||
                 text.StartsWith("---") ||
@@ -615,7 +1107,7 @@ public class ConfigParser
                 continue;
             }
 
-            var matchConcat = Regex.Match(text, @"^(.+?)(Gi\d+\S*|Te\d+\S*|Twe\d+\S*|Fa\d+\S*|Eth\d+\S*)\s+(\d+)\s+([A-Za-z,\s]*?)\s+([A-Za-z0-9\/\.\-]+)\s*$");
+            var matchConcat = LldpConcatNeighborRegex().Match(text);
             if (matchConcat.Success)
             {
                 var host = matchConcat.Groups[1].Value.Trim().TrimEnd('.');
@@ -630,20 +1122,72 @@ public class ConfigParser
                     RemotePort = remotePort
                 };
                 AddNeighbor(backup, neighbor);
+                lastNeighbor = neighbor;
                 continue;
             }
 
             var parts = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 1 && text.Length <= 10 && lastNeighbor != null && !IsValidCiscoInterface(text))
+            {
+                // Continuation of wrapped System Name (e.g. GUAL + IGATE or DISTRIBUTION-SW35 + 0)
+                lastNeighbor.RemoteHostname += text;
+                continue;
+            }
+
+            if (parts.Length < 2) continue;
+
+            // Check if Column 0 is a local port (CBS350 format: Port | Device ID | Port ID | System Name ...)
+            if (IsValidCiscoInterface(parts[0]))
+            {
+                var localPort = NormalizeInterfaceName(parts[0]);
+                var candidatePortId = parts.Length > 2 ? NormalizeInterfaceName(parts[2]) : "";
+                string? remoteHost = null;
+
+                // Look for System Name in parts[3]
+                if (parts.Length >= 4)
+                {
+                    if (!LldpCapabilityTokenRegex().IsMatch(parts[3]) && IsValidCiscoDeviceId(parts[3]))
+                    {
+                        remoteHost = parts[3];
+                    }
+                }
+
+                // If System Name wasn't set or valid, check parts[1] (Device ID)
+                if (string.IsNullOrEmpty(remoteHost) && IsValidCiscoDeviceId(parts[1]))
+                {
+                    remoteHost = parts[1];
+                }
+
+                if (!string.IsNullOrEmpty(remoteHost))
+                {
+                    var neighbor = new ParsedNeighbor
+                    {
+                        Protocol = "LLDP",
+                        RemoteHostname = remoteHost,
+                        LocalPort = localPort,
+                        RemotePort = IsValidCiscoInterface(candidatePortId) ? candidatePortId : ""
+                    };
+                    AddNeighbor(backup, neighbor);
+                    lastNeighbor = neighbor;
+                }
+                continue;
+            }
+
             if (parts.Length >= 5)
             {
-                var neighbor = new ParsedNeighbor
+                // Standard Cisco Catalyst format: RemoteHost | LocalPort | ... | RemotePort
+                if (IsValidCiscoDeviceId(parts[0]) && IsValidCiscoInterface(parts[1]))
                 {
-                    Protocol = "LLDP",
-                    RemoteHostname = parts[0],
-                    LocalPort = NormalizeInterfaceName(parts[1]),
-                    RemotePort = NormalizeInterfaceName(parts[^1])
-                };
-                AddNeighbor(backup, neighbor);
+                    var neighbor = new ParsedNeighbor
+                    {
+                        Protocol = "LLDP",
+                        RemoteHostname = parts[0],
+                        LocalPort = NormalizeInterfaceName(parts[1]),
+                        RemotePort = IsValidCiscoInterface(parts[^1]) ? NormalizeInterfaceName(parts[^1]) : ""
+                    };
+                    AddNeighbor(backup, neighbor);
+                    lastNeighbor = neighbor;
+                }
             }
         }
     }
@@ -652,12 +1196,9 @@ public class ConfigParser
     {
         if (string.IsNullOrWhiteSpace(value)) return false;
         var trimmed = value.Trim();
-        // Cisco 0000.0000.0000
-        if (Regex.IsMatch(trimmed, @"^[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}$")) return true;
-        // Standard colon / hyphen 00:00:00:00:00:00
-        if (Regex.IsMatch(trimmed, @"^[0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5}$")) return true;
-        // Raw 12 hex
-        if (Regex.IsMatch(trimmed, @"^[0-9a-fA-F]{12}$")) return true;
+        if (trimmed.Length == 14) return CiscoMacRegex().IsMatch(trimmed);
+        if (trimmed.Length == 17) return ColonDashMacRegex().IsMatch(trimmed);
+        if (trimmed.Length == 12) return RawMacRegex().IsMatch(trimmed);
         return false;
     }
 
@@ -688,8 +1229,9 @@ public class ConfigParser
         }
 
         // Hostname represents end-user client PCs, laptops, desktops, or workstations:
-        // Examples: JSWCL-NGR-D0050, JSWCL-NGR-D0058, JSWCL-NAN-L0108, DESKTOP-7L19BN1, DELLJSW-0SE5JMI
-        if (Regex.IsMatch(trimmedHost, @"^(?i)(?:[A-Z0-9]+-(?:D|L)\d+|DESKTOP-[A-Z0-9]+|DELL[A-Z0-9\-]+|LAPTOP-[A-Z0-9]+|PC-[A-Z0-9]+)$"))
+        // Examples: JSWCL-NGR-D0050, JSWSL-BAR-D0178, JSWSL-BAR-D0243, JSWSL-BAR-D0264, JSWCL-NAN-L0108, DESKTOP-7L19BN1, DELLJSW-0SE5JMI
+        if (ClientHostSuffixRegex().IsMatch(trimmedHost) ||
+            ClientHostFullRegex().IsMatch(trimmedHost))
         {
             return true;
         }
@@ -728,7 +1270,7 @@ public class ConfigParser
             if (string.IsNullOrEmpty(text) || text.StartsWith("Group", StringComparison.OrdinalIgnoreCase) || text.StartsWith("---") || text.StartsWith("Flags:", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var match = Regex.Match(text, @"^\s*(\d+)\s+([A-Za-z0-9\-]+)(?:\([^\)]*\))?\s+(?:[A-Za-z0-9\-]+)?\s+(.+)$");
+            var match = EtherchannelSummaryRegex().Match(text);
             if (match.Success)
             {
                 var grp = match.Groups[1].Value;
@@ -742,7 +1284,7 @@ public class ConfigParser
                     backup.PortChannels.Add(pc);
                 }
 
-                var portMatches = Regex.Matches(portsText, @"([A-Za-z]+[0-9\/\.\-]+)(?:\([^\)]*\))?");
+                var portMatches = EtherchannelPortRegex().Matches(portsText);
                 foreach (Match pm in portMatches)
                 {
                     var pName = NormalizeInterfaceName(pm.Groups[1].Value.Trim());
@@ -760,7 +1302,7 @@ public class ConfigParser
         foreach (var lineInfo in section.Lines)
         {
             var text = lineInfo.Text.Trim();
-            var match = Regex.Match(text, @"^([A-Za-z0-9\/\.\-]+)\s+([\d\.]+)\s+(?:YES|NO)\s+\S+\s+up\s+up", RegexOptions.IgnoreCase);
+            var match = IpInterfaceBriefRegex().Match(text);
             if (match.Success)
             {
                 var intfName = NormalizeInterfaceName(match.Groups[1].Value);
@@ -784,6 +1326,16 @@ public class ConfigParser
         if (string.IsNullOrWhiteSpace(neighbor.LocalPort) || string.IsNullOrWhiteSpace(neighbor.RemoteHostname))
         {
             return;
+        }
+
+        if (!IsValidCiscoDeviceId(neighbor.RemoteHostname) || !IsValidCiscoInterface(neighbor.LocalPort))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(neighbor.RemotePort) && !IsValidCiscoInterface(neighbor.RemotePort))
+        {
+            neighbor.RemotePort = string.Empty;
         }
 
         if (IsClientEndpoint(neighbor.RemoteHostname, neighbor.RemotePort, neighbor.Platform, neighbor.Capabilities))

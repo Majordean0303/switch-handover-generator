@@ -238,7 +238,8 @@ public static class ZipArchiveService
     public static void CreateReportsBundleZip(
         string destinationZipPath,
         string? excelFilePath,
-        IDictionary<string, string> csvReports)
+        IDictionary<string, string> csvReports,
+        string? drawIoFilePath = null)
     {
         string? dir = Path.GetDirectoryName(destinationZipPath);
         if (!string.IsNullOrEmpty(dir))
@@ -252,6 +253,11 @@ public static class ZipArchiveService
         if (!string.IsNullOrEmpty(excelFilePath) && File.Exists(excelFilePath))
         {
             archive.CreateEntryFromFile(excelFilePath, Path.GetFileName(excelFilePath), CompressionLevel.Optimal);
+        }
+
+        if (!string.IsNullOrEmpty(drawIoFilePath) && File.Exists(drawIoFilePath))
+        {
+            archive.CreateEntryFromFile(drawIoFilePath, Path.GetFileName(drawIoFilePath), CompressionLevel.Optimal);
         }
 
         foreach (var (filename, content) in csvReports)

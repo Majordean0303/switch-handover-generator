@@ -355,27 +355,7 @@
               </DataGrid>
             </TabItem>
 
-            <!-- TAB 9: Topology -->
-            <TabItem Header="Topology">
-              <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                      BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                      BorderThickness="1" CornerRadius="8" Padding="10">
-                <Grid RowDefinitions="Auto,*">
-                  <Grid ColumnDefinitions="*,240" Margin="0,0,0,8">
-                    <Button Content="Reset automatic layout" Click="Reset" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Left" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                      <TextBlock Text="Scale" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                      <Slider Minimum="35" Maximum="140" Value="{Binding DiagramScale}" />
-                    </StackPanel>
-                  </Grid>
-                  <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" IsEnabled="{Binding !IsBusy}">
-                    <vm:TopologyCanvas Diagram="{Binding Diagram}" Graph="{Binding Graph}" Scale="{Binding DiagramScale}" />
-                  </ScrollViewer>
-                </Grid>
-              </Border>
-            </TabItem>
-
-            <!-- TAB 10: Evidence log -->
+            <!-- TAB 9: Evidence log -->
             <TabItem Header="Evidence log">
               <TextBox Text="{Binding Logs}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                        FontFamily="{DynamicResource CodeFontFamily}" FontSize="12"
@@ -413,7 +393,7 @@
                           ToolTip.Tip="Choose which table to export as a single CSV file" />
                 <Button Content="Export CSV" Click="Csv" Cursor="Hand" />
 
-                <Button Click="Bundle" Cursor="Hand" ToolTip.Tip="Export Excel + all 8 CSV reports in a single ZIP">
+                <Button Click="Bundle" Cursor="Hand" ToolTip.Tip="Export Excel, all 8 CSV reports, and Draw.io topology in a single ZIP">
                   <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <ui:SymbolIcon Symbol="Folder" FontSize="13" />
                     <TextBlock Text="Report ZIP" VerticalAlignment="Center" />

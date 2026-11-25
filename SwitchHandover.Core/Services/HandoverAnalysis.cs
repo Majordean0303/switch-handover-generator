@@ -37,10 +37,14 @@ public sealed record HandoverAnalysis(
 
     public void ExportBundle(string path)
     {
-        var excel = Path.Combine(Path.GetTempPath(), "Complete_Handover_" + Guid.NewGuid() + ".xlsx");
+        var tempDir = Path.Combine(Path.GetTempPath(), "SwitchHandover_Bundle_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        var excel = Path.Combine(tempDir, "Complete_Handover.xlsx");
+        var drawIo = Path.Combine(tempDir, "Handover_Topology.drawio");
         try
         {
             ExportExcel(excel, "full");
+            ExportDrawIo(drawIo);
             var reports = new Dictionary<string, string>();
             foreach (var type in new[]
             {
@@ -56,9 +60,13 @@ public sealed record HandoverAnalysis(
             {
                 reports[type.Item2] = HandoverExcelExporter.GenerateCsvString(type.Item1, Switches, Ports, Sfps, AllPorts, Vlans, Capacities, PortChannels, AuditFindings);
             }
-            WriteAtomic(path, p => ZipArchiveService.CreateReportsBundleZip(p, excel, reports));
+            WriteAtomic(path, p => ZipArchiveService.CreateReportsBundleZip(p, excel, reports, drawIo));
         }
-        finally { File.Delete(excel); }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, true);
+        }
     }
 
     static void WriteAtomic(string path, Action<string> writer)

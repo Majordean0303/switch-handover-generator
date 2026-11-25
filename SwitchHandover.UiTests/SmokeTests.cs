@@ -86,6 +86,20 @@ public class SmokeTests
             Assert.Contains("<mxfile", xml);
             Assert.Contains("ACCESS-01", xml);
 
+            var bundlePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".zip");
+            try
+            {
+                await model.ExportAsync(bundlePath, "zip");
+                Assert.True(File.Exists(bundlePath));
+                using var archive = System.IO.Compression.ZipFile.OpenRead(bundlePath);
+                Assert.Contains(archive.Entries, e => e.Name.Equals("Handover_Topology.drawio", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(archive.Entries, e => e.Name.Equals("Complete_Handover.xlsx", StringComparison.OrdinalIgnoreCase));
+            }
+            finally
+            {
+                if (File.Exists(bundlePath)) File.Delete(bundlePath);
+            }
+
             model.Search = "CORE-01";
             Assert.Equal(2, model.Ports.Count);
         }

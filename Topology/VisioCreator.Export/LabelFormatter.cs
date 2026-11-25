@@ -78,15 +78,39 @@ public static class LabelFormatter
 
                 if (lines.Count == 0 && !isModelToken)
                 {
-                    lines.Add(new LabelLine("Hostname", expanded, "0.110", 1, "#FFFFFF", "#0F172A", isMonoToken, false));
+                    lines.Add(new LabelLine(
+                        Key: "Hostname",
+                        Text: expanded,
+                        FontSizeInches: "0.110",
+                        VisioStyle: 1,
+                        DarkCardColor: "#FFFFFF",
+                        LightCompanionColor: "#0F172A",
+                        IsMonospace: isMonoToken,
+                        IsBadge: false));
                 }
                 else if (isModelToken)
                 {
-                    lines.Add(new LabelLine("Model", expanded, "0.090", 1, "#93C5FD", "#1E40AF", false, true));
+                    lines.Add(new LabelLine(
+                        Key: "Model",
+                        Text: expanded,
+                        FontSizeInches: "0.090",
+                        VisioStyle: 1,
+                        DarkCardColor: "#93C5FD",
+                        LightCompanionColor: "#1E40AF",
+                        IsMonospace: false,
+                        IsBadge: true));
                 }
                 else
                 {
-                    lines.Add(new LabelLine($"Custom_{i}", expanded, isIpToken ? "0.092" : "0.085", 0, "#CBD5E1", "#334155", isMonoToken, false));
+                    lines.Add(new LabelLine(
+                        Key: $"Custom_{i}",
+                        Text: expanded,
+                        FontSizeInches: isIpToken ? "0.092" : "0.085",
+                        VisioStyle: 0,
+                        DarkCardColor: "#CBD5E1",
+                        LightCompanionColor: "#334155",
+                        IsMonospace: isMonoToken,
+                        IsBadge: false));
                 }
             }
 
@@ -94,10 +118,30 @@ public static class LabelFormatter
         }
 
         if (options.ShowHostname && !string.IsNullOrWhiteSpace(hostText))
-            lines.Add(new LabelLine("Hostname", hostText, "0.110", 1, "#FFFFFF", "#0F172A", false, false));
+        {
+            lines.Add(new LabelLine(
+                Key: "Hostname",
+                Text: hostText,
+                FontSizeInches: "0.110",
+                VisioStyle: 1,
+                DarkCardColor: "#FFFFFF",
+                LightCompanionColor: "#0F172A",
+                IsMonospace: false,
+                IsBadge: false));
+        }
 
         if (options.ShowIpAddress && !string.IsNullOrWhiteSpace(ipText))
-            lines.Add(new LabelLine("IP", ipText, "0.092", 0, "#CBD5E1", "#334155", true, false));
+        {
+            lines.Add(new LabelLine(
+                Key: "IP",
+                Text: ipText,
+                FontSizeInches: "0.092",
+                VisioStyle: 0,
+                DarkCardColor: "#CBD5E1",
+                LightCompanionColor: "#334155",
+                IsMonospace: true,
+                IsBadge: false));
+        }
 
         string? emittedModelText = null;
         LabelLine? deferredLeafModelLine = null;
@@ -107,7 +151,15 @@ public static class LabelFormatter
                 (string.Equals(rawModel, roleText, StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(rawModel, "AP", StringComparison.OrdinalIgnoreCase));
 
-            var modelLine = new LabelLine("Model", rawModel, "0.090", 1, "#93C5FD", "#1E40AF", false, true);
+            var modelLine = new LabelLine(
+                Key: "Model",
+                Text: rawModel,
+                FontSizeInches: "0.090",
+                VisioStyle: 1,
+                DarkCardColor: "#93C5FD",
+                LightCompanionColor: "#1E40AF",
+                IsMonospace: false,
+                IsBadge: true);
 
             if (!isRedundantLeafModel || options.ShowRole)
             {
@@ -120,25 +172,159 @@ public static class LabelFormatter
             }
         }
 
-        if (options.ShowRole && !string.IsNullOrWhiteSpace(roleText) &&
-            !string.Equals(roleText, emittedModelText, StringComparison.OrdinalIgnoreCase))
+        if (options.ShowRole && !string.IsNullOrWhiteSpace(roleText))
         {
-            lines.Add(new LabelLine("Role", roleText, "0.085", 0, "#94A3B8", "#475569", false, false));
+            if (!string.Equals(roleText, emittedModelText, StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add(new LabelLine(
+                    Key: "Role",
+                    Text: roleText,
+                    FontSizeInches: "0.085",
+                    VisioStyle: 0,
+                    DarkCardColor: "#94A3B8",
+                    LightCompanionColor: "#475569",
+                    IsMonospace: false,
+                    IsBadge: false));
+            }
         }
 
         if (options.ShowLocation && !string.IsNullOrWhiteSpace(dev?.Location))
-            lines.Add(new LabelLine("Location", dev.Location!, "0.085", 0, "#CBD5E1", "#475569", false, false));
+        {
+            lines.Add(new LabelLine(
+                Key: "Location",
+                Text: dev.Location!,
+                FontSizeInches: "0.085",
+                VisioStyle: 0,
+                DarkCardColor: "#CBD5E1",
+                LightCompanionColor: "#475569",
+                IsMonospace: false,
+                IsBadge: false));
+        }
 
         if (options.ShowSerialNumber && !string.IsNullOrWhiteSpace(serialText))
-            lines.Add(new LabelLine("Serial", $"SN: {serialText}", "0.082", 0, "#94A3B8", "#475569", true, false));
+        {
+            lines.Add(new LabelLine(
+                Key: "Serial",
+                Text: $"SN: {serialText}",
+                FontSizeInches: "0.082",
+                VisioStyle: 0,
+                DarkCardColor: "#94A3B8",
+                LightCompanionColor: "#475569",
+                IsMonospace: true,
+                IsBadge: false));
+        }
 
         if (options.ShowSoftwareVersion && !string.IsNullOrWhiteSpace(versionText))
-            lines.Add(new LabelLine("Version", $"Ver: {versionText}", "0.082", 0, "#94A3B8", "#475569", true, false));
+        {
+            lines.Add(new LabelLine(
+                Key: "Version",
+                Text: $"Ver: {versionText}",
+                FontSizeInches: "0.082",
+                VisioStyle: 0,
+                DarkCardColor: "#94A3B8",
+                LightCompanionColor: "#475569",
+                IsMonospace: true,
+                IsBadge: false));
+        }
 
         if (lines.Count == 0 && deferredLeafModelLine.HasValue)
+        {
             lines.Add(deferredLeafModelLine.Value);
+        }
 
         return lines;
+    }
+
+    public static (IReadOnlyList<LabelLine> InsideLines, IReadOnlyList<LabelLine> BelowLines) ResolvePlacement(
+        Device? dev,
+        string fallbackId,
+        string effectiveRole,
+        DiagramLabelOptions? labelOptions,
+        bool isLeaf,
+        bool canvasCardStyle,
+        bool hasPngStencil,
+        bool isCustomMaster)
+    {
+        var options = labelOptions ?? new DiagramLabelOptions();
+        var lines = FormatLines(dev, fallbackId, effectiveRole, options, isLeaf);
+        string modelFallback = !string.IsNullOrWhiteSpace(dev?.Model) ? dev.Model! : effectiveRole;
+        return ResolvePlacement(lines, options, canvasCardStyle, hasPngStencil, isCustomMaster, modelFallback);
+    }
+
+    public static (IReadOnlyList<LabelLine> InsideLines, IReadOnlyList<LabelLine> BelowLines) ResolvePlacement(
+        IReadOnlyList<LabelLine> lines,
+        DiagramLabelOptions? labelOptions,
+        bool canvasCardStyle,
+        bool hasPngStencil,
+        bool isCustomMaster,
+        string? effectiveRoleOrModel = null)
+    {
+        var options = labelOptions ?? new DiagramLabelOptions();
+
+        if (canvasCardStyle)
+        {
+            if (options.Placement == LabelPlacementMode.BelowShape && lines.Count > 1)
+            {
+                int primaryIdx = -1;
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    if (lines[i].Key is "Hostname" or "Model")
+                    {
+                        primaryIdx = i;
+                        break;
+                    }
+                }
+                if (primaryIdx < 0) primaryIdx = 0;
+
+                var inside = new List<LabelLine> { lines[primaryIdx] };
+                var below = lines.Where((_, idx) => idx != primaryIdx).ToList();
+                return (inside, below);
+            }
+
+            return (lines, Array.Empty<LabelLine>());
+        }
+
+        // Non-card style (Stencil / Master / PNG mode)
+        if (options.Placement == LabelPlacementMode.InsideShape)
+        {
+            return (lines, Array.Empty<LabelLine>());
+        }
+
+        if (options.Placement == LabelPlacementMode.BelowShape ||
+            (options.Placement == LabelPlacementMode.Auto && (hasPngStencil || isCustomMaster)))
+        {
+            return (Array.Empty<LabelLine>(), lines);
+        }
+
+        // SplitModelInside OR (Auto && !hasPngStencil && !isCustomMaster)
+        var insideLines = new List<LabelLine>();
+        var belowLines = new List<LabelLine>();
+
+        foreach (var line in lines)
+        {
+            if (string.Equals(line.Key, "Model", StringComparison.OrdinalIgnoreCase))
+                insideLines.Add(line);
+            else
+                belowLines.Add(line);
+        }
+
+        if (insideLines.Count == 0 &&
+            options.ShowModel &&
+            string.IsNullOrWhiteSpace(options.CustomTextTemplate) &&
+            !string.IsNullOrWhiteSpace(effectiveRoleOrModel))
+        {
+            insideLines.Add(new LabelLine(
+                Key: "Model",
+                Text: effectiveRoleOrModel!,
+                FontSizeInches: "0.090",
+                VisioStyle: 1,
+                DarkCardColor: "#93C5FD",
+                LightCompanionColor: "#1E40AF",
+                IsMonospace: false,
+                IsBadge: true));
+        }
+
+        return (insideLines, belowLines);
     }
 
     private static string ExpandTemplateLine(

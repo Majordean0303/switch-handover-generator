@@ -208,10 +208,4 @@ public partial class MainWindow : Window
     async void Bundle(object? s, RoutedEventArgs e) => await Export("zip", "Handover_Reports.zip");
     async void DrawIo(object? s, RoutedEventArgs e) => await Export("drawio", "Handover_Topology.drawio");
     async void CapturesZip(object? s, RoutedEventArgs e) => await Export("captures", "Switch_Backups.zip", "zip");
-
-    void Reset(object? s, RoutedEventArgs e)
-    {
-        try { _model.ResetLayout(); }
-        catch (Exception ex) { _model.Status = ex.Message; }
-    }
 }

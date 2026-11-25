@@ -31,6 +31,9 @@ public class DrawIoExporter
         _logger = logger ?? NullLogger<DrawIoExporter>.Instance;
     }
 
+    public void Export(TopologyGraph graph, DiagramLayout layout, string outputPath, bool bundlePortChannels) =>
+        Export(graph, layout, outputPath, bundlePortChannels, options: null);
+
     public void Export(TopologyGraph graph, DiagramLayout layout, string outputPath, bool bundlePortChannels = true, VisioExportOptions? options = null)
     {
         var outputDir = Path.GetDirectoryName(outputPath);
@@ -88,7 +91,7 @@ public class DrawIoExporter
 
         var sb = new StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-        sb.AppendLine($"<mxfile host=\"app.diagrams.net\" modified=\"{DateTime.UtcNow:O}\" agent=\"SwitchHandoverGenerator\" version=\"24.0.0\" type=\"device\">");
+        sb.AppendLine($"<mxfile host=\"app.diagrams.net\" modified=\"{DateTime.UtcNow:O}\" agent=\"VisioCreator\" version=\"24.0.0\" type=\"device\">");
         sb.AppendLine("  <diagram id=\"network-topology\" name=\"Network Topology\">");
 
         double minX = double.MaxValue, minY = double.MaxValue;
@@ -140,6 +143,7 @@ public class DrawIoExporter
         int nextCellId = 2;
         var nodeCellMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        // 1. Location Containers (Swimlanes)
         int containerIdx = 0;
         foreach (var c in layout.Containers)
         {
@@ -154,6 +158,7 @@ public class DrawIoExporter
             sb.AppendLine("        </mxCell>");
         }
 
+        // 2. Device Nodes
         var devicesByKey = graph.Nodes.Values
             .GroupBy(d => HostKey.Of(d.Hostname))
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -224,9 +229,13 @@ public class DrawIoExporter
             else if (!canvasCardStyle)
             {
                 if (placeLabelBelow)
+                {
                     style = $"rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor={fillColor};strokeColor={strokeColor};fontColor=#0F172A;strokeWidth=1.5;verticalLabelPosition=bottom;verticalAlign=top;align=center;shadow=1;";
+                }
                 else
+                {
                     style = $"rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor={fillColor};strokeColor={strokeColor};fontColor={fontColor};strokeWidth=1.5;align=center;verticalAlign=middle;shadow=1;";
+                }
             }
             else
             {
@@ -241,6 +250,7 @@ public class DrawIoExporter
             sb.AppendLine("        </mxCell>");
         }
 
+        // 3. Orthogonal connectors with pinned terminals and port-badge jetty clearance.
         var pairLinkCounts = new Dictionary<(string Low, string High), int>();
         foreach (var link in layout.Links)
         {
@@ -260,6 +270,7 @@ public class DrawIoExporter
             string edgeId = $"edge_{i}";
             bool isBundle = meta.IsBundle;
 
+            // Determine edge styling
             string strokeColor = "#334155";
             double strokeWidth = 1.5;
             string extraStyle = "";
@@ -295,6 +306,7 @@ public class DrawIoExporter
 
             if (isBundle)
             {
+                // Draw.io preserves user-object metadata when a file is edited and saved.
                 var members = logical.MemberLinks.Select(wire => OrientWire(logical, wire)).ToArray();
                 var details = string.Join("<br>", members.Select(wire =>
                     $"{Escape(PortKey.FormatShort(wire.SourceInterface))} → {Escape(PortKey.FormatShort(wire.DestinationInterface))}"));
@@ -305,6 +317,9 @@ public class DrawIoExporter
             sb.AppendLine($"        <mxCell{idAttribute} value=\"\" style=\"{edgeStyle}\" edge=\"1\" parent=\"1\" source=\"{srcCell}\" target=\"{dstCell}\">");
             sb.AppendLine("          <mxGeometry relative=\"1\" as=\"geometry\">");
 
+            // Emit manual waypoints only for parallel lanes, obstacle detours (>4 pts), or overlapping corridors;
+            // simple single links rely on orthogonalEdgeStyle + sourceJettySize/targetJettySize so dragging shapes vertically
+            // or horizontally re-routes cleanly without stale fixed bends or border-hugging L-glitches.
             bool isParallelPair = pairLinkCounts.GetValueOrDefault(OrderedPair(l.A, l.B)) > 1;
             if (l.Points.Count > 2 && (isParallelPair || l.Points.Count > 4 || SharesCorridorSegment(i, layout.Links)))
             {
@@ -350,10 +365,8 @@ public class DrawIoExporter
         ? wire
         : wire with
         {
-            Source = wire.Destination,
-            Destination = wire.Source,
-            SourceInterface = wire.DestinationInterface,
-            DestinationInterface = wire.SourceInterface
+            Source = wire.Destination, Destination = wire.Source,
+            SourceInterface = wire.DestinationInterface, DestinationInterface = wire.SourceInterface
         };
 
     private static string PortLabel(string? channelId, IEnumerable<string> interfaces)
@@ -436,6 +449,7 @@ public class DrawIoExporter
         const double gap = 4;
         double width = vertical ? thickness : length;
         double height = vertical ? length : thickness;
+        // Relative edge label offsets locate the badge's top-left corner.
         double x = side switch { "left" => -width - gap, "right" => gap, _ => -width / 2 };
         double y = side switch { "top" => -height - gap, "bottom" => gap, _ => -height / 2 };
         string style = $"rounded=1;arcSize=50;whiteSpace=nowrap;html=0;fillColor={colors.Bg};strokeColor={colors.Border};strokeWidth=1;fontColor={colors.Fg};fontSize=9;fontStyle=1;align=center;verticalAlign=middle;horizontal={(vertical ? 0 : 1)};movable=0;resizable=0;";
@@ -459,27 +473,41 @@ public class DrawIoExporter
             if (useDarkCardColors)
             {
                 if (line.IsBadge)
+                {
                     parts.Add($"&lt;div style=&quot;margin-top:4px;&quot;&gt;&lt;span style=&quot;background-color:{badgeFillColor};color:#FFFFFF;padding:2px 6px;border-radius:3px;font-size:8.5px;font-weight:bold;&quot;&gt;{escapedText}&lt;/span&gt;&lt;/div&gt;");
+                }
                 else if (line.VisioStyle == 1)
+                {
                     parts.Add($"&lt;b style=&quot;font-size:12px;color:{line.DarkCardColor};&quot;&gt;{escapedText}&lt;/b&gt;");
+                }
                 else if (line.IsMonospace)
                 {
                     string color = string.Equals(line.Key, "IP", StringComparison.OrdinalIgnoreCase) ? "#94A3B8" : line.DarkCardColor;
                     parts.Add($"&lt;span style=&quot;font-size:10px;color:{color};font-family:monospace;&quot;&gt;{escapedText}&lt;/span&gt;");
                 }
                 else
+                {
                     parts.Add($"&lt;span style=&quot;font-size:9.5px;color:{line.DarkCardColor};&quot;&gt;{escapedText}&lt;/span&gt;");
+                }
             }
             else
             {
                 if (line.VisioStyle == 1 && !line.IsBadge)
+                {
                     parts.Add($"&lt;b style=&quot;font-size:11px;color:{line.LightCompanionColor};&quot;&gt;{escapedText}&lt;/b&gt;");
+                }
                 else if (line.IsBadge)
+                {
                     parts.Add($"&lt;span style=&quot;font-size:9.5px;font-weight:bold;color:{line.LightCompanionColor};&quot;&gt;{escapedText}&lt;/span&gt;");
+                }
                 else if (line.IsMonospace)
+                {
                     parts.Add($"&lt;span style=&quot;font-size:9.5px;color:{line.LightCompanionColor};font-family:monospace;&quot;&gt;{escapedText}&lt;/span&gt;");
+                }
                 else
+                {
                     parts.Add($"&lt;span style=&quot;font-size:9px;color:{line.LightCompanionColor};&quot;&gt;{escapedText}&lt;/span&gt;");
+                }
             }
         }
 
@@ -502,16 +530,21 @@ public class DrawIoExporter
     private static (string Bg, string Border, string Fg) GetTagStyle(DiagramLink link)
     {
         if (link.Kind == "PortChannel" || !string.IsNullOrEmpty(link.PortChannelId))
-            return ("#EDE9FE", "#8B5CF6", "#5B21B6");
+            return ("#EDE9FE", "#8B5CF6", "#5B21B6"); // Violet
+
         if (link.IsFiber)
-            return ("#FEF9C3", "#CA8A04", "#854D0E");
+            return ("#FEF9C3", "#CA8A04", "#854D0E"); // Amber / Gold
+
         if (link.Kind is "AP" or "Campus AP")
-            return ("#DCFCE7", "#16A34A", "#14532D");
+            return ("#DCFCE7", "#16A34A", "#14532D"); // Emerald
+
         if (link.Kind is "Phone" or "IP Phone")
-            return ("#FEF3C7", "#D97706", "#92400E");
-        return ("#E0F2FE", "#0284C7", "#075985");
+            return ("#FEF3C7", "#D97706", "#92400E"); // Warm Amber
+
+        return ("#E0F2FE", "#0284C7", "#075985"); // Sky Blue matching NetHealth
     }
 
     private static string Inv(double val) => val.ToString("F2", CultureInfo.InvariantCulture);
+
     private static string Escape(string text) => SecurityElement.Escape(text) ?? "";
 }
