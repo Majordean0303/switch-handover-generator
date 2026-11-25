@@ -107,42 +107,74 @@ public sealed record HandoverAnalysis(
             var vlans = new List<VlanSummary>();
             var portChannels = new List<PortChannelSummary>();
             var backups = new List<ParsedBackup>();
-            long bytes = 0;
-            int index = 0;
+
+            long totalBytes = 0;
             foreach (var file in files)
             {
                 token.ThrowIfCancellationRequested();
-                index++;
                 var info = new FileInfo(file);
-                bytes += info.Length;
-                if (info.Length > 128L * 1024 * 1024 || bytes > 512L * 1024 * 1024)
+                totalBytes += info.Length;
+                if (info.Length > 128L * 1024 * 1024 || totalBytes > 512L * 1024 * 1024)
                     throw new InvalidDataException("Capture size exceeds 128 MiB per file / 512 MiB total.");
+            }
+
+            var perFileResults = new FileParseOutput[files.Count];
+            int completed = 0;
+            var parallelOptions = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8),
+                CancellationToken = token
+            };
+
+            Parallel.For(0, files.Count, parallelOptions, i =>
+            {
+                token.ThrowIfCancellationRequested();
+                var file = files[i];
                 var text = File.ReadAllText(file);
+                token.ThrowIfCancellationRequested();
+
+                var item = new FileParseOutput();
                 var isAp = Regex.IsMatch(text, @"Device Type:\s*AP\b|^\s*AP Name\s*:", RegexOptions.Multiline | RegexOptions.IgnoreCase);
                 if (isAp)
                 {
-                    switches.AddRange(new APHandoverParser(text, options.Location, options.LocationType).ParseDeviceDetails());
+                    item.Switches.AddRange(new APHandoverParser(text, options.Location, options.LocationType).ParseDeviceDetails());
                 }
                 else
                 {
                     var parser = new SwitchHandoverParser(text, options.Location, options.LocationType, options.ManagementVlan);
-                    switches.AddRange(parser.ParseSwitchDetails());
+                    item.Switches.AddRange(parser.ParseSwitchDetails());
                     token.ThrowIfCancellationRequested();
-                    ports.AddRange(parser.ParsePortMapping());
+                    item.Ports.AddRange(parser.ParsePortMapping());
                     token.ThrowIfCancellationRequested();
                     if (options.IncludeSfps)
-                        sfps.AddRange(parser.ParseSfpInventory());
+                        item.Sfps.AddRange(parser.ParseSfpInventory());
                     token.ThrowIfCancellationRequested();
                     var fileAllPorts = parser.ParsePortMapping(true);
                     if (options.IncludeAllPorts)
-                        allPorts.AddRange(fileAllPorts);
+                        item.AllPorts.AddRange(fileAllPorts);
                     token.ThrowIfCancellationRequested();
-                    vlans.AddRange(parser.ParseVlans());
-                    portChannels.AddRange(parser.ParsePortChannels(fileAllPorts));
+                    item.Vlans.AddRange(parser.ParseVlans());
+                    item.PortChannels.AddRange(parser.ParsePortChannels(fileAllPorts));
                     token.ThrowIfCancellationRequested();
-                    backups.Add(new ConfigParser().ParseText(text, Path.GetFileName(file)));
+                    item.Backup = new ConfigParser().ParseText(text, Path.GetFileName(file));
                 }
-                log?.Invoke($"Parsed ({index}/{files.Count}) {Path.GetFileName(file)}");
+
+                perFileResults[i] = item;
+                int done = Interlocked.Increment(ref completed);
+                log?.Invoke($"Parsed ({done}/{files.Count}) {Path.GetFileName(file)}");
+            });
+
+            foreach (var item in perFileResults)
+            {
+                if (item is null) continue;
+                switches.AddRange(item.Switches);
+                ports.AddRange(item.Ports);
+                sfps.AddRange(item.Sfps);
+                allPorts.AddRange(item.AllPorts);
+                vlans.AddRange(item.Vlans);
+                portChannels.AddRange(item.PortChannels);
+                if (item.Backup is not null)
+                    backups.Add(item.Backup);
             }
             token.ThrowIfCancellationRequested();
             var ipDirectory = switches
@@ -156,9 +188,20 @@ public sealed record HandoverAnalysis(
                 if (!ValidIp(p.NeighbourDeviceIp) && ipDirectory.TryGetValue(HostKey.Of(p.NeighbourHostname), out var ip))
                     p.NeighbourDeviceIp = ip;
             }
-            return Build(switches, ports, sfps, allPorts, backups, notes, vlans, portChannels);
+            return Build(switches, ports, sfps, allPorts, backups, notes, vlans, portChannels, token);
         }
         finally { if (Directory.Exists(temporary)) Directory.Delete(temporary, true); }
+    }
+
+    private sealed class FileParseOutput
+    {
+        public List<SwitchDetails> Switches { get; } = [];
+        public List<PortMapping> Ports { get; } = [];
+        public List<SfpInventory> Sfps { get; } = [];
+        public List<PortMapping> AllPorts { get; } = [];
+        public List<VlanSummary> Vlans { get; } = [];
+        public List<PortChannelSummary> PortChannels { get; } = [];
+        public ParsedBackup? Backup { get; set; }
     }
 
     public static HandoverAnalysis Build(
@@ -169,7 +212,8 @@ public sealed record HandoverAnalysis(
         IEnumerable<ParsedBackup>? backups = null,
         List<string>? notes = null,
         List<VlanSummary>? vlans = null,
-        List<PortChannelSummary>? portChannels = null)
+        List<PortChannelSummary>? portChannels = null,
+        CancellationToken token = default)
     {
         notes ??= [];
         sfps ??= [];
@@ -184,12 +228,13 @@ public sealed record HandoverAnalysis(
             var ips = group.Select(s => s.IpAddress).Where(ValidIp).Distinct().ToArray();
             if (ips.Length > 1)
                 notes.Add("Conflicting management addresses: " + first.Hostname + "; topology leaves address unresolved.");
-            var role = first.DeviceType.Contains("AP", StringComparison.OrdinalIgnoreCase) ? "AP" : first.DeviceType.Contains("Core", StringComparison.OrdinalIgnoreCase) || first.DeviceType.Contains("L3", StringComparison.OrdinalIgnoreCase) ? "Core" : "Access";
+            var role = InferDeviceRole(first.Hostname, first.DeviceType);
             devices.Add(new()
             {
                 Hostname = first.Hostname,
                 IpAddress = ips.Length == 1 ? ips[0] : null,
                 Model = first.Model,
+                DeviceType = first.DeviceType,
                 SerialNumber = Known(first.SrNo) ? first.SrNo : null,
                 SoftwareVersion = Known(first.FirmwareVersion) ? first.FirmwareVersion : null,
                 Location = first.Location,
@@ -201,13 +246,18 @@ public sealed record HandoverAnalysis(
         var wires = new List<Link>();
         foreach (var p in ports.Where(p => Known(p.Hostname) && Known(p.NeighbourHostname)))
         {
-            wires.Add(new()
+            var link = new Link
             {
                 Source = p.Hostname,
-                SourceInterface = Known(p.PortNo) ? p.PortNo : "",
+                SourceInterface = Known(p.PortNo) ? PortKey.Normalize(p.PortNo) : "",
                 Destination = p.NeighbourHostname,
-                DestinationInterface = Known(p.NeighbourPortNo) ? p.NeighbourPortNo : ""
-            });
+                DestinationInterface = Known(p.NeighbourPortNo) ? PortKey.Normalize(p.NeighbourPortNo) : "",
+                MediaType = Known(p.MediaType) ? p.MediaType : null,
+                LinkSpeed = Known(p.Speed) ? p.Speed : null,
+                Description = Known(p.Description) ? p.Description : null
+            };
+            link.IsFiber = LinkMediaHelper.DetermineIsFiber(link);
+            wires.Add(link);
         }
         foreach (var backup in backups ?? [])
         {
@@ -218,13 +268,15 @@ public sealed record HandoverAnalysis(
             }
             foreach (var neighbor in backup.Neighbors.Where(n => Known(n.RemoteHostname) && Known(backup.Hostname)))
             {
-                wires.Add(new()
+                var link = new Link
                 {
                     Source = backup.Hostname,
-                    SourceInterface = neighbor.LocalPort,
+                    SourceInterface = PortKey.Normalize(neighbor.LocalPort),
                     Destination = neighbor.RemoteHostname,
-                    DestinationInterface = neighbor.RemotePort
-                });
+                    DestinationInterface = PortKey.Normalize(neighbor.RemotePort)
+                };
+                link.IsFiber = LinkMediaHelper.DetermineIsFiber(link);
+                wires.Add(link);
             }
         }
         var neighborEvidence = ports.Where(p => Known(p.NeighbourHostname)).Select(p => (Host: p.NeighbourHostname, Ip: p.NeighbourDeviceIp)).Concat((backups ?? []).SelectMany(b => b.Neighbors).Where(n => Known(n.RemoteHostname)).Select(n => (Host: n.RemoteHostname, Ip: n.RemoteIp)));
@@ -244,17 +296,38 @@ public sealed record HandoverAnalysis(
             if (ips.Length > 1)
                 notes.Add("Conflicting neighbor addresses: " + group.First().Host);
         }
+        token.ThrowIfCancellationRequested();
         var graph = new GraphEngine().BuildGraph(devices, wires);
         notes.AddRange(graph.Warnings);
         var nodes = graph.Nodes.Values.GroupBy(d => HostKey.Of(d.Hostname)).Select(g => new DiagramNode(g.Key, g.First().Role, g.First().Location));
         var links = new List<DiagramLink>();
-        foreach (var edge in graph.Edges)
-        foreach (var wire in edge.MemberLinks)
+        for (int edgeIndex = 0; edgeIndex < graph.Edges.Count; edgeIndex++)
         {
-            var forward = HostKey.Same(wire.Source, edge.Source);
-            links.Add(new("L" + links.Count, HostKey.Of(edge.Source), HostKey.Of(edge.Destination), PortKey.FormatShort(forward ? wire.SourceInterface : wire.DestinationInterface), PortKey.FormatShort(forward ? wire.DestinationInterface : wire.SourceInterface), edge.Type.ToString(), edge.SourcePortChannelId ?? edge.DestinationPortChannelId, wire.IsFiber || edge.IsFiber, wire.MediaType ?? edge.MediaType));
+            var edge = graph.Edges[edgeIndex];
+            foreach (var wire in edge.MemberLinks)
+            {
+                var forward = HostKey.Same(wire.Source, edge.Source);
+                var a = forward ? wire.SourceInterface : wire.DestinationInterface;
+                var b = forward ? wire.DestinationInterface : wire.SourceInterface;
+                links.Add(new DiagramLink(
+                    "L" + links.Count,
+                    HostKey.Of(edge.Source),
+                    HostKey.Of(edge.Destination),
+                    PortKey.FormatShort(a),
+                    PortKey.FormatShort(b),
+                    edge.Type.ToString(),
+                    edge.SourcePortChannelId ?? edge.DestinationPortChannelId,
+                    wire.IsFiber || edge.IsFiber,
+                    wire.MediaType ?? edge.MediaType)
+                {
+                    BundleIndex = edge.Type == LinkType.PortChannel ? edgeIndex : null,
+                    SourceWire = wire,
+                    AChannelLabel = PortKey.FormatChannel(edge.SourcePortChannelId),
+                    BChannelLabel = PortKey.FormatChannel(edge.DestinationPortChannelId)
+                });
+            }
         }
-        var layout = DiagramLayoutEngine.Build(nodes, links);
+        var layout = DiagramLayoutEngine.Build(nodes, links, null, token);
         var capacities = BuildCapacities(switches, ports, allPorts, sfps);
         var auditFindings = BuildAuditFindings(switches, ports, allPorts, sfps);
         return new(switches, ports, sfps, allPorts, graph, layout, notes, vlans, capacities, portChannels, auditFindings);
@@ -471,6 +544,27 @@ public sealed record HandoverAnalysis(
         }
 
         return findings;
+    }
+
+    private static string InferDeviceRole(string hostname, string deviceType)
+    {
+        if (deviceType.Contains("AP", StringComparison.OrdinalIgnoreCase))
+            return "AP";
+        if (deviceType.Contains("Core", StringComparison.OrdinalIgnoreCase) || deviceType.Contains("L3", StringComparison.OrdinalIgnoreCase))
+            return "Core";
+        if (deviceType.Contains("Dist", StringComparison.OrdinalIgnoreCase))
+            return "Distribution";
+        if (deviceType.Contains("Firewall", StringComparison.OrdinalIgnoreCase))
+            return "Firewall";
+        if (deviceType.Contains("Router", StringComparison.OrdinalIgnoreCase))
+            return "Router";
+
+        var lower = hostname.ToLowerInvariant();
+        if (lower.Contains("core")) return "Core";
+        if (lower.Contains("dist") || lower.Contains("dsw")) return "Distribution";
+        if (lower.Contains("fw") || lower.Contains("firewall")) return "Firewall";
+        if (lower.Contains("rt") || lower.Contains("router")) return "Router";
+        return "Access";
     }
 
     static bool Known(string? s) => !string.IsNullOrWhiteSpace(s) && s is not "-" and not "N/A" and not "Unknown";

@@ -41,6 +41,10 @@ public partial class MainViewModel : UiOperation
     [ObservableProperty] private bool isLiveSshOverlayOpen;
     [ObservableProperty] private bool isCommandsOverlayOpen;
     [ObservableProperty] private bool isAboutOverlayOpen;
+    [ObservableProperty] private bool isAlertOverlayOpen;
+    [ObservableProperty] private string alertTitle = "";
+    [ObservableProperty] private string alertMessage = "";
+    [ObservableProperty] private bool alertIsError = true;
 
     // Upper Horizontal Input Card properties
     [ObservableProperty] private string inputPaths = "";
@@ -128,8 +132,7 @@ public partial class MainViewModel : UiOperation
         new("allports", "All Ports"),
         new("vlans", "VLANs & Subnets"),
         new("capacity", "Port Capacity"),
-        new("portchannels", "Port-Channels"),
-        new("audit", "Health Audit")
+        new("portchannels", "Port-Channels")
     ];
 
     public string SelectedCsvKind
@@ -302,6 +305,22 @@ public partial class MainViewModel : UiOperation
 
     [RelayCommand]
     private void CloseAboutOverlay() => IsAboutOverlayOpen = false;
+
+    [RelayCommand]
+    private void CloseAlertOverlay() => IsAlertOverlayOpen = false;
+
+    public void ShowAlert(string title, string message, bool isError = true)
+    {
+        AlertTitle = title;
+        AlertMessage = message;
+        AlertIsError = isError;
+        IsAlertOverlayOpen = true;
+    }
+
+    protected override void OnOperationError(Exception ex)
+    {
+        Dispatcher.UIThread.Post(() => ShowAlert("Operation Failed", ex.Message, isError: true));
+    }
 
     [RelayCommand]
     private void ToggleChangelog()
@@ -598,9 +617,16 @@ public partial class MainViewModel : UiOperation
 
     public Task AnalyzeAsync() => RunAsync(async token =>
     {
+        if (string.IsNullOrWhiteSpace(Site))
+            throw new ArgumentException("Location name is required before analyzing captures.");
+
+        var inputs = InputPaths.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (inputs.Length == 0)
+            throw new ArgumentException("Select at least one capture file, ZIP archive, or folder first.");
+
+        string? normalizedMgmtVlan = NormalizeMgmtVlan(ManagementVlan);
         Logs = "";
         Status = "Scanning capture sources...";
-        var inputs = InputPaths.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var options = Options;
         var messages = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var result = await Task.Run(() => HandoverAnalysis.FromFiles(inputs, options, message =>
@@ -611,7 +637,43 @@ public partial class MainViewModel : UiOperation
         token.ThrowIfCancellationRequested();
         Logs = string.Join(Environment.NewLine, messages) + (messages.IsEmpty ? "" : Environment.NewLine);
         SetAnalysis(result);
+        ValidateAnalysisWarnings(result, normalizedMgmtVlan);
     });
+
+    private static string? NormalizeMgmtVlan(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        if (trimmed.StartsWith("vlan", StringComparison.OrdinalIgnoreCase))
+            trimmed = trimmed[4..].Trim();
+        if (!int.TryParse(trimmed, out int vlanId) || vlanId < 1 || vlanId > 4094)
+            throw new ArgumentException($"Invalid Management VLAN '{raw}'. Enter a VLAN ID between 1 and 4094.");
+        return vlanId.ToString();
+    }
+
+    private void ValidateAnalysisWarnings(HandoverAnalysis result, string? normalizedMgmtVlan)
+    {
+        if (result.Switches.Count == 0)
+        {
+            ShowAlert("No Devices Recognized", "No Cisco switch or AP outputs were recognized in the selected capture files. Check the Required Commands reference and Evidence log.", isError: false);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(normalizedMgmtVlan))
+        {
+            bool vlanPresent = result.Vlans.Any(v => string.Equals(v.VlanId?.Trim(), normalizedMgmtVlan, StringComparison.OrdinalIgnoreCase));
+            bool anyIpResolved = result.Switches.Any(s => !string.IsNullOrWhiteSpace(s.IpAddress) && s.IpAddress != "N/A");
+            if (!vlanPresent)
+            {
+                ShowAlert(
+                    "Management VLAN Not Found",
+                    anyIpResolved
+                        ? $"VLAN {normalizedMgmtVlan} was not found in the analyzed switch VLAN tables. Switch management IPs fell back to other interfaces where available."
+                        : $"VLAN {normalizedMgmtVlan} was not found in the analyzed captures, and management IPs could not be resolved. Verify the Mgmt VLAN ID or leave it blank.",
+                    isError: false);
+            }
+        }
+    }
 
     public Task CaptureAsync() => RunAsync(async token =>
     {

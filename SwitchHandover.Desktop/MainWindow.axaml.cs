@@ -28,6 +28,12 @@ public partial class MainWindow : Window
         {
             if (e.Key == Key.Escape)
             {
+                if (_model.IsAlertOverlayOpen)
+                {
+                    _model.IsAlertOverlayOpen = false;
+                    e.Handled = true;
+                    return;
+                }
                 if (_model.IsCommandsOverlayOpen)
                 {
                     _model.IsCommandsOverlayOpen = false;
@@ -132,6 +138,7 @@ public partial class MainWindow : Window
 
     private void OnOverlayBackdropPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (_model.IsAlertOverlayOpen) { _model.IsAlertOverlayOpen = false; return; }
         if (_model.IsCommandsOverlayOpen) _model.IsCommandsOverlayOpen = false;
         if (_model.IsAboutOverlayOpen) _model.IsAboutOverlayOpen = false;
         if (!_model.IsBusy) _model.IsLiveSshOverlayOpen = false;
@@ -140,7 +147,11 @@ public partial class MainWindow : Window
     async Task Guard(Func<Task> task)
     {
         try { await task(); }
-        catch (Exception ex) { _model.Status = ex.Message; }
+        catch (Exception ex)
+        {
+            _model.Status = ex.Message;
+            _model.ShowAlert("Error", ex.Message, isError: true);
+        }
     }
 
     async void Files(object? s, RoutedEventArgs e) => await Guard(async () =>

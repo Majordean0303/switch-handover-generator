@@ -10,9 +10,10 @@ public partial class UiOperation : ObservableObject {
   using var cancellation=new CancellationTokenSource(); _cancellation=cancellation; IsBusy=true;
   try { await work(cancellation.Token); }
   catch(OperationCanceledException) { Status="Canceled"; }
-  catch(Exception ex) { Status=ex.Message; }
+  catch(Exception ex) { Status=ex.Message; OnOperationError(ex); }
   finally { _cancellation=null; IsBusy=false; }
  }
+ protected virtual void OnOperationError(Exception ex) { }
  [RelayCommand] private void Cancel()
  {
   if (_cancellation is { IsCancellationRequested: false } cts)

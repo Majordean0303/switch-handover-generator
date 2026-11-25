@@ -102,6 +102,13 @@ public class SmokeTests
 
             model.Search = "CORE-01";
             Assert.Equal(2, model.Ports.Count);
+
+            model.ManagementVlan = "999";
+            await model.AnalyzeAsync();
+            Assert.True(model.IsAlertOverlayOpen);
+            Assert.Equal("Management VLAN Not Found", model.AlertTitle);
+            model.CloseAlertOverlayCommand.Execute(null);
+            Assert.False(model.IsAlertOverlayOpen);
         }
         finally
         {
