@@ -26,11 +26,26 @@ public partial class MainWindow : Window
 
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && _model.IsLiveSshOverlayOpen && !_model.IsBusy)
+            if (e.Key == Key.Escape)
             {
-                _model.IsLiveSshOverlayOpen = false;
-                e.Handled = true;
-                return;
+                if (_model.IsCommandsOverlayOpen)
+                {
+                    _model.IsCommandsOverlayOpen = false;
+                    e.Handled = true;
+                    return;
+                }
+                if (_model.IsAboutOverlayOpen)
+                {
+                    _model.IsAboutOverlayOpen = false;
+                    e.Handled = true;
+                    return;
+                }
+                if (_model.IsLiveSshOverlayOpen && !_model.IsBusy)
+                {
+                    _model.IsLiveSshOverlayOpen = false;
+                    e.Handled = true;
+                    return;
+                }
             }
             if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
             if (e.Key is Key.OemPlus or Key.Add) { _model.ZoomInCommand.Execute(null); e.Handled = true; }
@@ -117,8 +132,9 @@ public partial class MainWindow : Window
 
     private void OnOverlayBackdropPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!_model.IsBusy)
-            _model.IsLiveSshOverlayOpen = false;
+        if (_model.IsCommandsOverlayOpen) _model.IsCommandsOverlayOpen = false;
+        if (_model.IsAboutOverlayOpen) _model.IsAboutOverlayOpen = false;
+        if (!_model.IsBusy) _model.IsLiveSshOverlayOpen = false;
     }
 
     async Task Guard(Func<Task> task)
@@ -156,6 +172,14 @@ public partial class MainWindow : Window
 
     async void Analyze(object? s, RoutedEventArgs e) => await _model.AnalyzeAsync();
     async void Capture(object? s, RoutedEventArgs e) => await _model.CaptureAsync();
+    async void CopyCommands(object? s, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(_model.AllRequiredCommandsText);
+            _model.Status = "Required CLI commands copied to clipboard.";
+        }
+    }
 
     async Task Export(string kind, string filename, string? ext = null) => await Guard(async () =>
     {

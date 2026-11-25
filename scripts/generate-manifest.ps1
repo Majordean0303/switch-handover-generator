@@ -56,12 +56,23 @@ if (Test-Path $exePath) {
     }
 }
 
+$repoUrl = "https://github.com/LazyAutomatar/switch-handover-generator"
+$primaryUrl = if (Test-Path $installerPath) { "$repoUrl/releases/download/v$Version/SwitchHandoverGenerator_UserSetup_v$Version.exe" } else { "$repoUrl/releases/download/v$Version/SwitchHandoverGenerator-v$Version-win-x64.zip" }
+$primaryHash = if (Test-Path $installerPath) { $installerHash } else { $zipHash }
+$primaryBytes = if (Test-Path $installerPath) { $installerBytes } else { $zipBytes }
+
 $manifest = [ordered]@{
     product = "Switch Handover Generator"
     version = $Version
+    title = "Switch Handover Generator v$Version"
+    releaseNotes = "Single-window pill UI, Credential Vault, Draw.io topology export, Required Commands reference, and LazyAutomatar auto-updater."
+    publishedAt = (Get-Date).ToUniversalTime().ToString("o")
     releaseDate = (Get-Date -Format 'yyyy-MM-dd')
     developer = "Yash Nalawde"
-    repository = "https://github.com/Majordean0303/switch-handover-generator"
+    repository = $repoUrl
+    downloadUrl = $primaryUrl
+    sha256 = $primaryHash
+    fileSizeBytes = $primaryBytes
     packages = $packagesList
 }
 

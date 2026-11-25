@@ -1,4 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -12,9 +15,18 @@ using VisioCreator.Core.Layout;
 
 namespace SwitchHandover.Desktop;
 
+public sealed record CsvExportOption(string Key, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public sealed record ChangelogEntryItem(string VersionTag, string ReleaseDate, string Summary, IReadOnlyList<string> Highlights);
+
 public partial class MainViewModel : UiOperation
 {
     private readonly CredentialVault _vault = new();
+    private readonly UpdateService _updateService = new();
+    private UpdateInfo? _latestUpdateInfo;
 
     // Window / Theme / Scaling state (System Default = 0)
     [ObservableProperty] private int currentThemeIndex = 0; // 0 = System, 1 = Dark, 2 = Light
@@ -25,11 +37,15 @@ public partial class MainViewModel : UiOperation
     [ObservableProperty] private double zoom = 1.0;
     [ObservableProperty] private string uiScaleText = "100% (Auto)";
 
-    // Overlay visibility for centered Live SSH & Credential Vault card
+    // Overlay visibility for centered modals
     [ObservableProperty] private bool isLiveSshOverlayOpen;
+    [ObservableProperty] private bool isCommandsOverlayOpen;
+    [ObservableProperty] private bool isAboutOverlayOpen;
 
     // Upper Horizontal Input Card properties
     [ObservableProperty] private string inputPaths = "";
+    [ObservableProperty] private string inputSummary = "No capture sources selected — browse Files / ZIP, Folder, or drop items here";
+    [ObservableProperty] private bool hasInputPaths;
     [ObservableProperty] private string site = "";
     [ObservableProperty] private string locationType = "Branch";
     [ObservableProperty] private string managementVlan = "";
@@ -71,13 +87,56 @@ public partial class MainViewModel : UiOperation
 
     // Diagnostics & Topology Output properties
     [ObservableProperty] private string logs = "";
-    [ObservableProperty] private string selectedCsvKind = "ports";
+    [ObservableProperty] private CsvExportOption selectedCsvOption;
     [ObservableProperty] private DiagramLayout? diagram;
     [ObservableProperty] private TopologyGraph? graph;
     [ObservableProperty] private double diagramScale = 70;
 
+    // Required Commands Reference
+    public string SwitchCommandsText { get; } = string.Join(Environment.NewLine,
+        new[] { "terminal length 0" }.Concat(BoundedLiveCapture.SwitchCommands));
+    public string ApCommandsText { get; } = string.Join(Environment.NewLine, BoundedLiveCapture.ApCommands);
+    public string AllRequiredCommandsText => $"! --- Cisco Switch (IOS / IOS-XE) ---{Environment.NewLine}{SwitchCommandsText}{Environment.NewLine}{Environment.NewLine}! --- Cisco Access Point ---{Environment.NewLine}{ApCommandsText}";
+
+    // About & Updates (NetHealth parity, LazyAutomatar feed)
+    public string AppVersion => UpdateService.CurrentVersion;
+    public string BuildIdentity => typeof(MainViewModel).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? UpdateService.CurrentVersion;
+    public string RuntimeDetails => $"{RuntimeInformation.OSDescription} • {RuntimeInformation.ProcessArchitecture}";
+    public string ReleaseChannel => UpdateService.CurrentVersion.Contains('-') ? "Test / prerelease" : "Stable / release";
+    public string Framework => ".NET 8.0 Runtime with Avalonia 11 Fluent UI";
+    public string DeveloperName => "Yash Nalawde";
+    public string RepositoryUrl => $"https://github.com/{UpdateService.GitHubRepo}";
+
+    [ObservableProperty] private bool isCheckingUpdate;
+    [ObservableProperty] private bool isDownloadingUpdate;
+    [ObservableProperty] private double downloadProgress;
+    [ObservableProperty] private string updateStatusText = string.Empty;
+    [ObservableProperty] private bool hasUpdateMessage;
+    [ObservableProperty] private bool isUpdateAvailable;
+    [ObservableProperty] private string releaseNotes = string.Empty;
+    [ObservableProperty] private bool isChangelogVisible;
+    [ObservableProperty] private string changelogToggleText = "View Release History";
+    public ObservableCollection<ChangelogEntryItem> ChangelogHistory { get; } = [];
+
     public string[] LocationTypes { get; } = ["Branch", "DC", "DR", "Vendor"];
-    public string[] CsvKinds { get; } = ["ports", "switches", "sfp", "allports", "vlans", "capacity", "portchannels", "audit"];
+    public CsvExportOption[] CsvKinds { get; } =
+    [
+        new("ports", "Neighbor Ports"),
+        new("switches", "Devices"),
+        new("sfp", "SFP Inventory"),
+        new("allports", "All Ports"),
+        new("vlans", "VLANs & Subnets"),
+        new("capacity", "Port Capacity"),
+        new("portchannels", "Port-Channels"),
+        new("audit", "Health Audit")
+    ];
+
+    public string SelectedCsvKind
+    {
+        get => SelectedCsvOption.Key;
+        set => SelectedCsvOption = CsvKinds.FirstOrDefault(k => k.Key.Equals(value, StringComparison.OrdinalIgnoreCase)) ?? CsvKinds[0];
+    }
 
     public ObservableCollection<SwitchDetails> Switches { get; } = [];
     public ObservableCollection<PortMapping> Ports { get; } = [];
@@ -94,8 +153,10 @@ public partial class MainViewModel : UiOperation
 
     public MainViewModel()
     {
+        selectedCsvOption = CsvKinds[0];
         SetTheme(0); // Default to System theme
         RefreshStoredCredentials();
+        InitializeChangelog();
 
         if (Application.Current != null)
         {
@@ -105,6 +166,27 @@ public partial class MainViewModel : UiOperation
                     Dispatcher.UIThread.Post(() => UpdateThemeState(0));
             };
         }
+    }
+
+    private void InitializeChangelog()
+    {
+        ChangelogHistory.Add(new ChangelogEntryItem(
+            "v2.0.0",
+            "2026-11-25",
+            "Single-window pill UI, Credential Vault, Draw.io export & custom app logo",
+            [
+                "Redesigned single-window layout with NetHealth-style title bar, System-default 3-way theme toggle, and UI zoom controls.",
+                "Added Live SSH Discovery + AES-256-GCM encrypted Credential Vault modal with CIDR/range expansion and multi-credential failover.",
+                "Replaced Visio (.vsdx) output with Draw.io (.drawio) topology export and refreshed left-aligned pill-tab tables.",
+                "Added Required Commands reference, About & LazyAutomatar update checker, and responsive non-blocking analysis with cancellation."
+            ]));
+        ChangelogHistory.Add(new ChangelogEntryItem(
+            "v1.3.0",
+            "2026-10-15",
+            "VLAN & Subnet mapping, Port Capacity, Port-Channels, and Health Audit",
+            [
+                "Added automated SVI/HSRP/VRRP/DHCP helper extraction, per-switch port utilization, EtherChannel aggregation, and Health Audit findings."
+            ]));
     }
 
     public void SetTheme(int themeIndex)
@@ -186,12 +268,127 @@ public partial class MainViewModel : UiOperation
     }
 
     [RelayCommand]
-    private void OpenLiveSshOverlay() => IsLiveSshOverlayOpen = true;
+    private void OpenLiveSshOverlay()
+    {
+        IsCommandsOverlayOpen = false;
+        IsAboutOverlayOpen = false;
+        IsLiveSshOverlayOpen = true;
+    }
 
     [RelayCommand]
     private void CloseLiveSshOverlay()
     {
         if (!IsBusy) IsLiveSshOverlayOpen = false;
+    }
+
+    [RelayCommand]
+    private void OpenCommandsOverlay()
+    {
+        IsLiveSshOverlayOpen = false;
+        IsAboutOverlayOpen = false;
+        IsCommandsOverlayOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseCommandsOverlay() => IsCommandsOverlayOpen = false;
+
+    [RelayCommand]
+    private void OpenAboutOverlay()
+    {
+        IsLiveSshOverlayOpen = false;
+        IsCommandsOverlayOpen = false;
+        IsAboutOverlayOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseAboutOverlay() => IsAboutOverlayOpen = false;
+
+    [RelayCommand]
+    private void ToggleChangelog()
+    {
+        IsChangelogVisible = !IsChangelogVisible;
+        ChangelogToggleText = IsChangelogVisible ? "Hide Release History" : "View Release History";
+    }
+
+    [RelayCommand]
+    private void OpenReleases() => OpenBrowser($"{RepositoryUrl}/releases");
+
+    [RelayCommand]
+    private void OpenIssues() => OpenBrowser($"{RepositoryUrl}/issues");
+
+    [RelayCommand]
+    private void OpenLinkedIn() => OpenBrowser("https://www.linkedin.com/in/yash-nalawde");
+
+    [RelayCommand]
+    private void OpenGitHub() => OpenBrowser("https://github.com/Majordean0303");
+
+    private static void OpenBrowser(string url)
+    {
+        try { Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true }); }
+        catch { }
+    }
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingUpdate) return;
+        IsCheckingUpdate = true;
+        HasUpdateMessage = true;
+        IsUpdateAvailable = false;
+        UpdateStatusText = "Checking LazyAutomatar releases for updates...";
+
+        try
+        {
+            var info = await _updateService.CheckForUpdatesAsync();
+            _latestUpdateInfo = info;
+
+            if (!string.IsNullOrEmpty(info.ErrorMessage))
+            {
+                UpdateStatusText = info.ErrorMessage;
+            }
+            else if (info.IsUpdateAvailable)
+            {
+                IsUpdateAvailable = true;
+                ReleaseNotes = string.IsNullOrWhiteSpace(info.ReleaseNotes) ? "New release available on GitHub." : info.ReleaseNotes;
+                UpdateStatusText = $"Update available: v{info.LatestVersion} (current v{info.CurrentVersion})";
+            }
+            else
+            {
+                UpdateStatusText = $"You are running the latest version (v{info.CurrentVersion}).";
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText = $"Update check failed: {ex.Message}";
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadAndInstallUpdateAsync()
+    {
+        if (_latestUpdateInfo is not { IsUpdateAvailable: true } info || IsDownloadingUpdate) return;
+        IsDownloadingUpdate = true;
+        DownloadProgress = 0;
+        UpdateStatusText = $"Downloading v{info.LatestVersion}...";
+
+        try
+        {
+            var progress = new Progress<double>(p => Dispatcher.UIThread.Post(() => DownloadProgress = p));
+            await _updateService.DownloadAndInstallAsync(info, progress);
+            UpdateStatusText = "Launching installer...";
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText = $"Update download failed: {ex.Message}";
+        }
+        finally
+        {
+            IsDownloadingUpdate = false;
+        }
     }
 
     partial void OnSeedChanged(string value)
@@ -325,6 +522,21 @@ public partial class MainViewModel : UiOperation
         VaultStatus = $"Applied '{profile.Name}' to active SSH session.";
     }
 
+    partial void OnInputPathsChanged(string value)
+    {
+        var list = value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        HasInputPaths = list.Length > 0;
+        if (list.Length == 0)
+        {
+            InputSummary = "No capture sources selected — browse Files / ZIP, Folder, or drop items here";
+            return;
+        }
+        var names = list.Take(3).Select(p => Path.GetFileName(p.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+        var preview = string.Join(", ", names);
+        if (list.Length > 3) preview += $", +{list.Length - 3} more";
+        InputSummary = $"{list.Length} source{(list.Length == 1 ? "" : "s")} selected: {preview}";
+    }
+
     public void AddInputPaths(IEnumerable<string?> newPaths)
     {
         var existing = InputPaths.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -344,7 +556,8 @@ public partial class MainViewModel : UiOperation
         Diagram = result.Layout;
         Graph = result.Graph;
         Refresh();
-        foreach (var note in result.Notes) AddLog(note);
+        if (result.Notes.Count > 0)
+            Logs += string.Join(Environment.NewLine, result.Notes) + Environment.NewLine;
         Status = $"{result.Switches.Count} inventory rows · {result.Ports.Count} neighbor ports · {result.Sfps.Count} SFPs · {result.Vlans.Count} VLANs · {result.AuditFindings.Count} audit findings · {result.Layout.Links.Count} topology wires";
     }
 
@@ -386,11 +599,17 @@ public partial class MainViewModel : UiOperation
     public Task AnalyzeAsync() => RunAsync(async token =>
     {
         Logs = "";
+        Status = "Scanning capture sources...";
         var inputs = InputPaths.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var options = Options;
-        var messages = new List<string>();
-        var result = await Task.Run(() => HandoverAnalysis.FromFiles(inputs, options, messages.Add, token), token);
-        foreach (var message in messages) AddLog(message);
+        var messages = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var result = await Task.Run(() => HandoverAnalysis.FromFiles(inputs, options, message =>
+        {
+            messages.Enqueue(message);
+            Dispatcher.UIThread.Post(() => Status = message);
+        }, token), token);
+        token.ThrowIfCancellationRequested();
+        Logs = string.Join(Environment.NewLine, messages) + (messages.IsEmpty ? "" : Environment.NewLine);
         SetAnalysis(result);
     });
 

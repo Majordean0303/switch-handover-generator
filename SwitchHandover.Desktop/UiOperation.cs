@@ -13,5 +13,12 @@ public partial class UiOperation : ObservableObject {
   catch(Exception ex) { Status=ex.Message; }
   finally { _cancellation=null; IsBusy=false; }
  }
- [RelayCommand] private void Cancel() => _cancellation?.Cancel();
+ [RelayCommand] private void Cancel()
+ {
+  if (_cancellation is { IsCancellationRequested: false } cts)
+  {
+   Status = "Canceling...";
+   cts.Cancel();
+  }
+ }
 }

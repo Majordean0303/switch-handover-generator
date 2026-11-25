@@ -42,6 +42,18 @@ public class SmokeTests
                 Assert.True(window.TryFindResource("TextFillColorPrimaryBrush", theme, out var brush));
                 Assert.NotNull(brush);
             }
+
+            Assert.Equal("Neighbor Ports", model.CsvKinds[0].Label);
+            Assert.Contains("show cdp neighbors detail", model.SwitchCommandsText);
+            Assert.Equal("https://github.com/LazyAutomatar/switch-handover-generator", model.RepositoryUrl);
+
+            model.OpenCommandsOverlayCommand.Execute(null);
+            Assert.True(model.IsCommandsOverlayOpen);
+            model.OpenAboutOverlayCommand.Execute(null);
+            Assert.False(model.IsCommandsOverlayOpen);
+            Assert.True(model.IsAboutOverlayOpen);
+            model.CloseAboutOverlayCommand.Execute(null);
+            Assert.False(model.IsAboutOverlayOpen);
         }
         finally { window.Close(); }
     }
@@ -57,6 +69,8 @@ public class SmokeTests
             var model = Assert.IsType<MainViewModel>(window.DataContext);
             model.Site = "Lab";
             model.InputPaths = Path.Combine(AppContext.BaseDirectory, "Fixtures", "access.txt");
+            Assert.True(model.HasInputPaths);
+            Assert.Contains("access.txt", model.InputSummary);
             await model.AnalyzeAsync();
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();

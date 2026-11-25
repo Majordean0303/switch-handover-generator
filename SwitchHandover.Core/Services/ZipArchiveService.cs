@@ -167,22 +167,29 @@ public static class ZipArchiveService
     public static List<string> ResolveAllFiles(
         IEnumerable<string> paths,
         string tempExtractionRoot,
-        Action<string, string>? log = null)
+        Action<string, string>? log = null,
+        CancellationToken token = default)
     {
         var resolved = new List<string>();
 
         foreach (var path in paths)
         {
+            token.ThrowIfCancellationRequested();
             if (Directory.Exists(path))
             {
-                foreach (var file in Directory.GetFiles(path, "*.*", SearchOption.AllDirectories))
+                foreach (var file in Directory.EnumerateFiles(path, "*.*", SearchOption.AllDirectories))
                 {
-                    if (IsZipFile(file))
+                    token.ThrowIfCancellationRequested();
+                    string ext = Path.GetExtension(file);
+                    if (ExcludedExtensions.Contains(ext))
+                        continue;
+
+                    if (ext.Equals(".zip", StringComparison.OrdinalIgnoreCase) || IsZipFile(file))
                     {
                         string subDir = Path.Combine(tempExtractionRoot, Path.GetFileNameWithoutExtension(file) + "_" + Guid.NewGuid().ToString("N")[..8]);
-                        resolved.AddRange(ExtractConfigsFromZip(file, subDir, log));
+                        resolved.AddRange(ExtractConfigsFromZip(file, subDir, log, token: token));
                     }
-                    else if (!ExcludedExtensions.Contains(Path.GetExtension(file)))
+                    else
                     {
                         resolved.Add(file);
                     }
@@ -193,7 +200,7 @@ public static class ZipArchiveService
                 if (IsZipFile(path))
                 {
                     string subDir = Path.Combine(tempExtractionRoot, Path.GetFileNameWithoutExtension(path) + "_" + Guid.NewGuid().ToString("N")[..8]);
-                    resolved.AddRange(ExtractConfigsFromZip(path, subDir, log));
+                    resolved.AddRange(ExtractConfigsFromZip(path, subDir, log, token: token));
                 }
                 else
                 {

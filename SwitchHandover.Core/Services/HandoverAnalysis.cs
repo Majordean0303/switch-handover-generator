@@ -85,7 +85,9 @@ public sealed record HandoverAnalysis(
         try
         {
             var notes = new List<string>();
-            var files = ZipArchiveService.ResolveAllFiles(source, temporary, (category, message) => { log?.Invoke(category + ": " + message); if (category == "Error") notes.Add(message); });
+            log?.Invoke("Scanning capture sources...");
+            var files = ZipArchiveService.ResolveAllFiles(source, temporary, (category, message) => { log?.Invoke(category + ": " + message); if (category == "Error") notes.Add(message); }, token);
+            token.ThrowIfCancellationRequested();
             if (files.Count > 1000)
                 throw new InvalidDataException("Capture limit is 1,000 files.");
             if (files.Count == 0)
@@ -98,9 +100,11 @@ public sealed record HandoverAnalysis(
             var portChannels = new List<PortChannelSummary>();
             var backups = new List<ParsedBackup>();
             long bytes = 0;
+            int index = 0;
             foreach (var file in files)
             {
                 token.ThrowIfCancellationRequested();
+                index++;
                 var info = new FileInfo(file);
                 bytes += info.Length;
                 if (info.Length > 128L * 1024 * 1024 || bytes > 512L * 1024 * 1024)
@@ -125,8 +129,9 @@ public sealed record HandoverAnalysis(
                     portChannels.AddRange(parser.ParsePortChannels(fileAllPorts));
                     backups.Add(new ConfigParser().ParseText(text, Path.GetFileName(file)));
                 }
-                log?.Invoke("Parsed " + Path.GetFileName(file));
+                log?.Invoke($"Parsed ({index}/{files.Count}) {Path.GetFileName(file)}");
             }
+            token.ThrowIfCancellationRequested();
             var ipDirectory = switches
                 .Where(s => Known(s.Hostname) && ValidIp(s.IpAddress))
                 .GroupBy(s => HostKey.Of(s.Hostname), StringComparer.OrdinalIgnoreCase)

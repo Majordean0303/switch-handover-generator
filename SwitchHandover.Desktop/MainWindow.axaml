@@ -58,6 +58,19 @@
           </StackPanel>
         </Border>
 
+        <!-- About & Updates Pill -->
+        <Button Command="{Binding OpenAboutOverlayCommand}"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                CornerRadius="14" MinHeight="28" Height="28" Padding="10,0" Margin="0,0,8,0" Cursor="Hand"
+                ToolTip.Tip="About Switch Handover Generator, Features &amp; Updates">
+          <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <ui:SymbolIcon Symbol="Help" FontSize="13" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+            <TextBlock Text="About" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
         <!-- 3-Way Theme Toggle Pill (System Default -> Dark -> Light) -->
         <Button Command="{Binding ToggleThemeCommand}"
                 BorderThickness="1"
@@ -96,8 +109,8 @@
                   BorderThickness="1" CornerRadius="8" Padding="14,12">
             <Grid RowDefinitions="Auto,Auto" IsEnabled="{Binding !IsBusy}">
               <!-- Top Inputs Row: Location, Type, Mgmt VLAN, Toggles, Primary Actions -->
-              <Grid Grid.Row="0" Margin="0,0,0,10" ColumnDefinitions="1.6*,12,1*,12,0.9*,12,Auto,12,*">
-                <StackPanel Grid.Column="0" Spacing="4">
+              <Grid Grid.Row="0" Margin="0,0,0,10" ColumnDefinitions="*,10,130,10,120,10,Auto,10,Auto">
+                <StackPanel Grid.Column="0" Spacing="4" MinWidth="150">
                   <TextBlock Text="Location name" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                   <TextBox Text="{Binding Site}" Watermark="Site location (required)" />
                 </StackPanel>
@@ -109,12 +122,13 @@
 
                 <StackPanel Grid.Column="4" Spacing="4">
                   <TextBlock Text="Mgmt VLAN" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                  <TextBox Text="{Binding ManagementVlan}" Watermark="Optional (e.g. 10)" />
+                  <TextBox Text="{Binding ManagementVlan}" Watermark="Opt. (e.g. 10)" />
                 </StackPanel>
 
-                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="14" VerticalAlignment="Bottom" Margin="4,0,4,4">
+                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom" Margin="2,0,2,4">
                   <CheckBox Content="SFP inventory" IsChecked="{Binding IncludeSfps}" />
-                  <CheckBox Content="Complete port config" IsChecked="{Binding IncludeAllPorts}" />
+                  <CheckBox Content="All ports" IsChecked="{Binding IncludeAllPorts}"
+                            ToolTip.Tip="Include complete port configuration sheet" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="8" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Bottom">
@@ -134,12 +148,19 @@
                 </StackPanel>
               </Grid>
 
-              <!-- Second Row: Capture Sources (Drag & Drop) + Browse + Table Search Filter -->
-              <Grid Grid.Row="1" ColumnDefinitions="*,10,Auto,10,260">
-                <TextBox Grid.Column="0" Text="{Binding InputPaths}"
-                         Watermark="Drop terminal captures, folders, or .zip backups here (or paste paths, one per line)..."
-                         Height="38" MaxHeight="72" AcceptsReturn="True" TextWrapping="Wrap"
-                         VerticalContentAlignment="Center" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+              <!-- Second Row: Drag & Drop Source Summary Pill + Browse + Required Commands + Table Search Filter -->
+              <Grid Grid.Row="1" ColumnDefinitions="*,10,Auto,10,240">
+                <Border Grid.Column="0"
+                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="12,0" Height="34">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="Folder" FontSize="14" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                    <TextBlock Text="{Binding InputSummary}" FontSize="12"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Border>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                   <Button Click="Files" Cursor="Hand" ToolTip.Tip="Browse log files or ZIP archives">
@@ -149,7 +170,14 @@
                     </StackPanel>
                   </Button>
                   <Button Content="Folder" Click="Folder" Cursor="Hand" ToolTip.Tip="Select capture folder" />
-                  <Button Content="Clear" Command="{Binding ClearInputsCommand}" Cursor="Hand" />
+                  <Button Content="Clear" Command="{Binding ClearInputsCommand}" IsEnabled="{Binding HasInputPaths}" Cursor="Hand" />
+                  <Button Command="{Binding OpenCommandsOverlayCommand}" Cursor="Hand"
+                          ToolTip.Tip="View required CLI commands for offline switch/AP captures">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                      <ui:SymbolIcon Symbol="Code" FontSize="13" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                      <TextBlock Text="Required Commands" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
                 </StackPanel>
 
                 <TextBox Grid.Column="4" Text="{Binding Search}" Watermark="Filter tables..." VerticalAlignment="Center">
@@ -381,8 +409,8 @@
                   </StackPanel>
                 </Button>
 
-                <ComboBox ItemsSource="{Binding CsvKinds}" SelectedItem="{Binding SelectedCsvKind}" Width="125"
-                          ToolTip.Tip="Select CSV report table" />
+                <ComboBox ItemsSource="{Binding CsvKinds}" SelectedItem="{Binding SelectedCsvOption}" Width="148"
+                          ToolTip.Tip="Choose which table to export as a single CSV file" />
                 <Button Content="Export CSV" Click="Csv" Cursor="Hand" />
 
                 <Button Click="Bundle" Cursor="Hand" ToolTip.Tip="Export Excel + all 8 CSV reports in a single ZIP">
@@ -600,6 +628,218 @@
                     </StackPanel>
                   </Border>
                 </Grid>
+              </ScrollViewer>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- 5. CENTERED OVERLAY CARD: REQUIRED CLI COMMANDS -->
+        <Grid IsVisible="{Binding IsCommandsOverlayOpen}">
+          <Border Background="#99000000" PointerPressed="OnOverlayBackdropPressed" />
+          <Border Width="760" MaxWidth="820" MaxHeight="620"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                  Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                  BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="12" Padding="20">
+            <Grid RowDefinitions="Auto,*,Auto">
+              <Grid Grid.Row="0" Margin="0,0,0,14" ColumnDefinitions="*,10,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                  <ui:SymbolIcon Symbol="Code" FontSize="18" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                  <StackPanel>
+                    <TextBlock Text="Required CLI Commands for Offline Captures" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="Include these outputs in terminal logs or backup files for complete handover &amp; topology extraction"
+                               FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                </StackPanel>
+                <Button Grid.Column="2" Content="Close" Command="{Binding CloseCommandsOverlayCommand}" Cursor="Hand" />
+              </Grid>
+
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <Grid ColumnDefinitions="1.15*,16,0.85*">
+                  <Border Grid.Column="0" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1" CornerRadius="8" Padding="14">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Cisco Switch (IOS / IOS-XE)" FontWeight="SemiBold" FontSize="13.5" />
+                      <TextBlock Text="Run with paging disabled before saving session log:" FontSize="11.5"
+                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                      <TextBox Text="{Binding SwitchCommandsText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                               FontFamily="{DynamicResource CodeFontFamily}" FontSize="12" MinHeight="240" />
+                    </StackPanel>
+                  </Border>
+
+                  <Border Grid.Column="2" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1" CornerRadius="8" Padding="14">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Cisco Access Point (AP)" FontWeight="SemiBold" FontSize="13.5" />
+                      <TextBlock Text="Required for standalone/CAPWAP AP captures:" FontSize="11.5"
+                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                      <TextBox Text="{Binding ApCommandsText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                               FontFamily="{DynamicResource CodeFontFamily}" FontSize="12" MinHeight="120" />
+                      <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="6" Padding="10" Margin="0,6,0,0">
+                        <TextBlock Text="Tip: Live SSH &amp; Vault executes these exact read-only commands automatically."
+                                   FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                      </Border>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </ScrollViewer>
+
+              <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,14,0,0">
+                <Button Classes="accent" Click="CopyCommands" Cursor="Hand">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ui:SymbolIcon Symbol="Copy" FontSize="13" />
+                    <TextBlock Text="Copy All Commands" />
+                  </StackPanel>
+                </Button>
+                <Button Content="Done" Command="{Binding CloseCommandsOverlayCommand}" Cursor="Hand" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- 6. CENTERED OVERLAY CARD: ABOUT & UPDATES (NetHealth Parity) -->
+        <Grid IsVisible="{Binding IsAboutOverlayOpen}">
+          <Border Background="#99000000" PointerPressed="OnOverlayBackdropPressed" />
+          <Border Width="880" MaxWidth="940" MaxHeight="660"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                  Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                  BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                  BorderThickness="1" CornerRadius="12" Padding="20">
+            <Grid RowDefinitions="Auto,*">
+              <Grid Grid.Row="0" Margin="0,0,0,14" ColumnDefinitions="*,10,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                  <Image Source="/Assets/app_64.png" Width="36" Height="36" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="About Switch Handover Generator" FontSize="17" FontWeight="Bold" />
+                    <TextBlock Text="{Binding AppVersion, StringFormat='{}Version {0} • Read-Only Network Handover &amp; Topology Suite'}"
+                               FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                </StackPanel>
+                <Button Grid.Column="2" Content="Close" Command="{Binding CloseAboutOverlayCommand}" Cursor="Hand" />
+              </Grid>
+
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="14">
+                  <!-- Card 1: Specification & Auto-Update -->
+                  <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1" CornerRadius="8" Padding="16">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Architecture:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Framework}" Margin="0,0,0,6" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Supported Platforms:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Cisco Catalyst Switches (IOS / IOS-XE), Catalyst 9800 WLC, Cisco Access Points" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Discovery &amp; Exports:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Live SSH + AES-256 Vault, Offline Logs/ZIP, 8-Sheet Excel, CSVs, Draw.io (.drawio)" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Safety Policy:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="Strict Read-Only Execution (show commands only). Zero configuration writes." TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Build / Runtime:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding RuntimeDetails}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                      </Grid>
+
+                      <WrapPanel Margin="0,4,0,0">
+                        <Button Classes="accent" Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding !IsCheckingUpdate}"
+                                Height="34" Padding="14,0" Margin="0,0,8,6" Cursor="Hand">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:SymbolIcon Symbol="Refresh" FontSize="14" />
+                            <TextBlock Text="Check for Updates" FontWeight="SemiBold" />
+                          </StackPanel>
+                        </Button>
+                        <Button Content="Browse Releases" Command="{Binding OpenReleasesCommand}" Height="34" Padding="12,0" Margin="0,0,8,6" Cursor="Hand" />
+                        <Button Content="Report an Issue" Command="{Binding OpenIssuesCommand}" Height="34" Padding="12,0" Margin="0,0,8,6" Cursor="Hand" />
+                      </WrapPanel>
+
+                      <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                              BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
+                              BorderThickness="1" CornerRadius="8" Padding="12"
+                              IsVisible="{Binding HasUpdateMessage}">
+                        <StackPanel Spacing="8">
+                          <TextBlock Text="{Binding UpdateStatusText}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" />
+                          <StackPanel IsVisible="{Binding IsUpdateAvailable}" Spacing="8">
+                            <TextBlock Text="{Binding ReleaseNotes}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            <ProgressBar Value="{Binding DownloadProgress}" Maximum="1.0" Height="6"
+                                         Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                         IsVisible="{Binding IsDownloadingUpdate}" />
+                            <Button Classes="accent" Command="{Binding DownloadAndInstallUpdateCommand}"
+                                    IsEnabled="{Binding !IsDownloadingUpdate}" HorizontalAlignment="Left" Cursor="Hand">
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:SymbolIcon Symbol="Save" FontSize="14" />
+                                <TextBlock Text="Download &amp; Install Update" />
+                              </StackPanel>
+                            </Button>
+                          </StackPanel>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Card 2: Developer & Distribution -->
+                  <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1" CornerRadius="8" Padding="16">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Developer:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding DeveloperName}" FontWeight="Bold" Margin="0,0,0,6" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Distribution Repo:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="github.com/LazyAutomatar/switch-handover-generator" Foreground="{DynamicResource AccentFillColorDefaultBrush}" FontWeight="SemiBold" Margin="0,0,0,6" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Release Channel:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ReleaseChannel}" />
+                      </Grid>
+                      <WrapPanel>
+                        <Button Content="LinkedIn Profile" Command="{Binding OpenLinkedInCommand}" Margin="0,0,8,0" Cursor="Hand" />
+                        <Button Content="GitHub Profile" Command="{Binding OpenGitHubCommand}" Cursor="Hand" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Card 3: Features & Release History -->
+                  <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1" CornerRadius="8" Padding="16">
+                    <StackPanel Spacing="10">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="Key Capabilities &amp; Release History" FontSize="14.5" FontWeight="Bold" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="{Binding ChangelogToggleText}"
+                                Command="{Binding ToggleChangelogCommand}" Cursor="Hand" />
+                      </DockPanel>
+                      <TextBlock Text="• Bounded Live SSH Discovery + AES-256-GCM Credential Vault failover&#x0a;• Full Switch, Port, SFP, VLAN/Subnet, Port-Channel, Capacity &amp; Health Audit tables&#x0a;• Interactive drag-and-drop Topology Canvas &amp; Draw.io (.drawio) export&#x0a;• Air-gapped offline terminal log, folder &amp; ZIP archive ingestion"
+                                 FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+
+                      <ItemsControl ItemsSource="{Binding ChangelogHistory}" IsVisible="{Binding IsChangelogVisible}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ChangelogEntryItem">
+                            <Border Margin="0,6,0,0" Padding="10" Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
+                              <StackPanel Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <TextBlock Text="{Binding VersionTag}" FontWeight="Bold" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+                                  <TextBlock Text="{Binding ReleaseDate}" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding Highlights}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                      <TextBlock Text="{Binding StringFormat='• {0}'}" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
               </ScrollViewer>
             </Grid>
           </Border>
