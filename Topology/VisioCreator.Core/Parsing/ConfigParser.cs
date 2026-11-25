@@ -72,16 +72,16 @@ public partial class ConfigParser
     [GeneratedRegex(@"\x1B\[[0-9;]*[a-zA-Z]")]
     private static partial Regex AnsiEscapeRegex();
 
-    [GeneratedRegex(@"^=~=~=~=~=~=~=~=~=~=~=\s*(?:PuTTY|MobaXterm|SecureCRT|TeraTerm).*=~=~=~=~=~=~=~=~=~=~=", CiOptions, 500)]
+    [GeneratedRegex(@"^=~=~=~=~=~=~=~=~=~=~=\s*(?:PuTTY|MobaXterm|SecureCRT|TeraTerm).*=~=~=~=~=~=~=~=~=~=~=", CiOptions, 5000)]
     private static partial Regex PuTTYHeaderRegex();
 
-    [GeneratedRegex(@"^(?:\[[0-9\-\:\.\s]+\]\s*|(?:[0-9\-\:\.]+\s+)*)(?:[A-Za-z0-9_\-\.\:\(\)]+[#>]\s*|\s*)(sh(?:ow)?\s+[a-zA-Z0-9_\-\.\:\s\?]+)$", CiOptions, 500)]
+    [GeneratedRegex(@"^(?:\[[0-9\-\:\.\s]+\]\s*|(?:[0-9\-\:\.]+\s+)*)(?:[A-Za-z0-9_\-\.\:\(\)]+[#>]\s*|\s*)(sh(?:ow)?\s+[a-zA-Z0-9_\-\.\:\s\?]+)$", CiOptions, 5000)]
     private static partial Regex CliPromptAndCommandRegex();
 
-    [GeneratedRegex(@"^(?:\[[0-9\-\:\.\s]+\]\s*|(?:[0-9\-\:\.]+\s+)*)([A-Za-z0-9_\-\.]+)[#>]", RegexOptions.CultureInvariant, 500)]
+    [GeneratedRegex(@"^(?:\[[0-9\-\:\.\s]+\]\s*|(?:[0-9\-\:\.]+\s+)*)([A-Za-z0-9_\-\.]+)[#>]", RegexOptions.CultureInvariant, 5000)]
     private static partial Regex CliPromptRegex();
 
-    [GeneratedRegex(@"^\s*(?:(?:\S+\(config[^\)]*\)#\s*)|(?:set\s+))?hostname\s+[""']?([A-Za-z0-9_\-\.]+)[""']?", CiOptions, 500)]
+    [GeneratedRegex(@"^\s*(?:(?:\S+\(config[^\)]*\)#\s*)|(?:set\s+))?hostname\s+[""']?([A-Za-z0-9_\-\.]+)[""']?", CiOptions, 5000)]
     private static partial Regex ConfigHostnameRegex();
 
     [GeneratedRegex(@"^Command:\s+(.*)$", CiOptions)]
@@ -102,7 +102,7 @@ public partial class ConfigParser
     [GeneratedRegex(@"Version\s+([\w\.\(\)]+)(?:,|\s)")]
     private static partial Regex SoftwareVersionRegex();
 
-    [GeneratedRegex(@"[cC]isco\s+(\S+).+processor", RegexOptions.CultureInvariant, 500)]
+    [GeneratedRegex(@"[cC]isco\s+(\S+).+processor", RegexOptions.CultureInvariant, 5000)]
     private static partial Regex HardwareProcessorRegex();
 
     [GeneratedRegex(@"NAME:\s*""([^""]+)"",\s*DESCR:\s*""([^""]*)""", CiOptions)]
@@ -117,7 +117,7 @@ public partial class ConfigParser
     [GeneratedRegex(@"SN:\s*(\S+)")]
     private static partial Regex InventorySnRegex();
 
-    [GeneratedRegex(@"^([A-Za-z0-9\/\.\-]+)\s+.*?\s+(auto|\d+|a-\d+)\s+([A-Za-z0-9\/\.\-]+(?:\s+SFP)?)\s*$", CiOptions, 500)]
+    [GeneratedRegex(@"^([A-Za-z0-9\/\.\-]+)\s+.*?\s+(auto|\d+|a-\d+)\s+([A-Za-z0-9\/\.\-]+(?:\s+SFP)?)\s*$", CiOptions, 5000)]
     private static partial Regex InterfaceStatusRegex();
 
     [GeneratedRegex(@"^(?:gi|fa|te|tw|fo|hu|eth|po)\d+(?:[\/\.]\d+)*$", CiOptions)]
@@ -144,16 +144,16 @@ public partial class ConfigParser
     [GeneratedRegex(@"-{3,}")]
     private static partial Regex DashedColumnRegex();
 
-    [GeneratedRegex(@"^([A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)\s+(\d+)\s+([A-Za-z]+(?:\s+[A-Za-z]+)*)\s+((?:IP\s+Phone|\S+))\s+(Port\s+\d+|(?:Gig|Ten|Twe|Fas|Eth)\s+\d+(?:\/\d+)*|[A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)$", RegexOptions.CultureInvariant, 500)]
+    [GeneratedRegex(@"^([A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)\s+(\d+)\s+([A-Za-z]+(?:\s+[A-Za-z]+)*)\s+((?:IP\s+Phone|\S+))\s+(Port\s+\d+|(?:Gig|Ten|Twe|Fas|Eth)\s+\d+(?:\/\d+)*|[A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)$", RegexOptions.CultureInvariant, 5000)]
     private static partial Regex CdpIndentedNeighborRegex();
 
-    [GeneratedRegex(@"^(\S+)\s+([A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)\s+(\d+)\s+([A-Za-z]+(?:\s+[A-Za-z]+)*)\s+((?:IP\s+Phone|\S+))\s+(Port\s+\d+|(?:Gig|Ten|Twe|Fas|Eth)\s+\d+(?:\/\d+)*|[A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)$", RegexOptions.CultureInvariant, 500)]
+    [GeneratedRegex(@"^(\S+)\s+([A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)\s+(\d+)\s+([A-Za-z]+(?:\s+[A-Za-z]+)*)\s+((?:IP\s+Phone|\S+))\s+(Port\s+\d+|(?:Gig|Ten|Twe|Fas|Eth)\s+\d+(?:\/\d+)*|[A-Za-z0-9\/\.\-]+(?:\s+\d+\/\d+(?:\/\d+)?)?)$", RegexOptions.CultureInvariant, 5000)]
     private static partial Regex CdpSingleLineNeighborRegex();
 
     [GeneratedRegex(@"^\d+\.\d+\.\d+\.\d+")]
     private static partial Regex LeadingIpv4Regex();
 
-    [GeneratedRegex(@"^(.+?)(Gi\d+\S*|Te\d+\S*|Twe\d+\S*|Fa\d+\S*|Eth\d+\S*)\s+(\d+)\s+(?:([A-Za-z,]+(?:\s+[A-Za-z,]+)*)\s+)?([A-Za-z0-9\/\.\-]+)\s*$", RegexOptions.CultureInvariant, 500)]
+    [GeneratedRegex(@"^(.+?)(Gi\d+\S*|Te\d+\S*|Twe\d+\S*|Fa\d+\S*|Eth\d+\S*)\s+(\d+)\s+(?:([A-Za-z,]+(?:\s+[A-Za-z,]+)*)\s+)?([A-Za-z0-9\/\.\-]+)\s*$", RegexOptions.CultureInvariant, 5000)]
     private static partial Regex LldpConcatNeighborRegex();
 
     [GeneratedRegex(@"^(?:[B,RWTHSO]+|\d+)$")]

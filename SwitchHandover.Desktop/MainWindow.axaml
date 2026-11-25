@@ -344,13 +344,13 @@
                   BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                   BorderThickness="1" CornerRadius="8" Padding="14,10">
             <Grid ColumnDefinitions="*,16,Auto">
-              <!-- Live Status + Cancel -->
-              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <Border Width="8" Height="8" CornerRadius="4" Background="#10B981" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Status}" VerticalAlignment="Center" FontSize="12"
+              <!-- Live Status + Cancel (Grid prevents long status text from overlapping Export buttons) -->
+              <Grid Grid.Column="0" ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center" ClipToBounds="True">
+                <Border Grid.Column="0" Width="8" Height="8" CornerRadius="4" Background="#10B981" Margin="0,0,10,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Status}" VerticalAlignment="Center" FontSize="12"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                <Button Classes="danger" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" Padding="12,4" MinHeight="28" Cursor="Hand" />
-              </StackPanel>
+                <Button Grid.Column="2" Classes="danger" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" Margin="10,0,0,0" Padding="12,4" MinHeight="28" Cursor="Hand" />
+              </Grid>
 
               <!-- All Output Export / Report Buttons -->
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding !IsBusy}">

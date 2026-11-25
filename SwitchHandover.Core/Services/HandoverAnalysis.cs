@@ -132,7 +132,7 @@ public sealed record HandoverAnalysis(
             int completed = 0;
             var parallelOptions = new ParallelOptions
             {
-                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8),
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4),
                 CancellationToken = token
             };
 
@@ -166,7 +166,14 @@ public sealed record HandoverAnalysis(
                     item.Vlans.AddRange(parser.ParseVlans());
                     item.PortChannels.AddRange(parser.ParsePortChannels(fileAllPorts));
                     token.ThrowIfCancellationRequested();
-                    item.Backup = new ConfigParser().ParseText(text, Path.GetFileName(file));
+                    try
+                    {
+                        item.Backup = new ConfigParser().ParseText(text, Path.GetFileName(file));
+                    }
+                    catch (RegexMatchTimeoutException)
+                    {
+                        log?.Invoke($"Note: ConfigParser timed out on {Path.GetFileName(file)}; primary switch parser output retained.");
+                    }
                 }
 
                 perFileResults[i] = item;
