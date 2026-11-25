@@ -309,7 +309,7 @@ public sealed record HandoverAnalysis(
         token.ThrowIfCancellationRequested();
         var graph = new GraphEngine().BuildGraph(devices, wires);
         notes.AddRange(graph.Warnings);
-        var nodes = graph.Nodes.Values.GroupBy(d => HostKey.Of(d.Hostname)).Select(g => new DiagramNode(g.Key, g.First().Role, g.First().Location));
+        var nodes = graph.Nodes.Values.GroupBy(d => HostKey.Of(d.Hostname)).Select(g => new DiagramNode(g.Key, g.First().Role, null));
         var links = new List<DiagramLink>();
         for (int edgeIndex = 0; edgeIndex < graph.Edges.Count; edgeIndex++)
         {

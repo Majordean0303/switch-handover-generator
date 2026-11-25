@@ -82,9 +82,11 @@ public class SmokeTests
 
             await model.ExportAsync(drawIoPath, "drawio");
             Assert.True(File.Exists(drawIoPath));
+            Assert.Empty(model.Diagram!.Containers);
             var xml = await File.ReadAllTextAsync(drawIoPath);
             Assert.Contains("<mxfile", xml);
             Assert.Contains("ACCESS-01", xml);
+            Assert.DoesNotContain("container_", xml);
 
             var bundlePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".zip");
             try
