@@ -154,30 +154,27 @@ public class SwitchHandoverParser
         var members = new List<SwitchDetails>();
         var seenSns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var pattern = @"Base Ethernet MAC Address\s*:\s*(?<mac>[\w:.]+).*?Model Number\s*:\s*(?<model>\S+).*?System Serial Number\s*:\s*(?<sn>\S+)";
-        MatchCollection matches;
+        var pattern = @"Base Ethernet MAC Address\s*:\s*(?<mac>[\w:.]+).{0,1200}?Model Number\s*:\s*(?<model>\S+).{0,1200}?System Serial Number\s*:\s*(?<sn>\S+)";
         try
         {
-            matches = Regex.Matches(_logText, pattern, RegexOptions.Singleline | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
+            var matches = Regex.Matches(_logText, pattern, RegexOptions.Singleline | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
+            foreach (Match match in matches)
+            {
+                string sn = match.Groups["sn"].Value.Trim();
+                if (seenSns.Add(sn))
+                {
+                    members.Add(new SwitchDetails
+                    {
+                        StackMember = $"Switch {members.Count + 1}",
+                        Model = match.Groups["model"].Value.Trim(),
+                        SrNo = sn,
+                        MacAddress = match.Groups["mac"].Value.Trim()
+                    });
+                }
+            }
         }
         catch (RegexMatchTimeoutException)
         {
-            return members;
-        }
-
-        foreach (Match match in matches)
-        {
-            string sn = match.Groups["sn"].Value.Trim();
-            if (seenSns.Add(sn))
-            {
-                members.Add(new SwitchDetails
-                {
-                    StackMember = $"Switch {members.Count + 1}",
-                    Model = match.Groups["model"].Value.Trim(),
-                    SrNo = sn,
-                    MacAddress = match.Groups["mac"].Value.Trim()
-                });
-            }
         }
 
         if (members.Count == 0)
