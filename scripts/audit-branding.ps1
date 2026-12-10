@@ -1,23 +1,33 @@
 <#
 .SYNOPSIS
-    Scans repository files for unauthorized corporate attribution, leaked company names, and verifies clean solo developer attribution.
+    Scans repository files for unauthorized corporate attribution, leaked company names,
+    private repo leaks in public docs, and verifies clean solo developer attribution.
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
 Write-Host "Running attribution and branding audit..." -ForegroundColor Cyan
 
-# Forbidden patterns
 $forbidden = @(
-    'conventus'
+    'conventus',
+    'LazyAutomator'
+)
+
+$publicDocFiles = @(
+    'README.md',
+    'CHANGELOG.md',
+    'EULA.txt',
+    'LICENSE.md',
+    'installer.iss',
+    'installer/SwitchHandover_UserSetup.iss',
+    'publish-all.ps1',
+    'scripts/generate-manifest.ps1'
 )
 
 $violations = @()
 
-# Scan tracked files only
 $trackedFiles = & git -C $root ls-files
 foreach ($file in $trackedFiles) {
-    # Skip binary files, self, or git metadata
     if ($file -match '\.(png|jpg|jpeg|ico|dll|exe|pdb|zip|vsdx)$' -or $file -eq 'scripts/audit-branding.ps1') { continue }
     $fullPath = Join-Path $root $file
     if (-not (Test-Path $fullPath)) { continue }
@@ -31,17 +41,20 @@ foreach ($file in $trackedFiles) {
                 $violations += "$file`:$lineNum`: $line"
             }
         }
+        if ($file -in $publicDocFiles -and $line -match '(?i)Majordean0303/(?:switch-handover-generator|Switch-Handover-Generator)') {
+            $violations += "$file`:$lineNum`: Private repo URL leak: $line"
+        }
     }
 }
 
 if ($violations.Count -gt 0) {
-    Write-Host "FAILED: Found $($violations.Count) unauthorized branding references:" -ForegroundColor Red
+    Write-Host "FAILED: Found $($violations.Count) branding/leak violations:" -ForegroundColor Red
     foreach ($v in $violations) {
         Write-Host "  $v" -ForegroundColor Red
     }
-    throw "Attribution audit failed. Corporate references must be removed."
+    throw "Attribution audit failed."
 }
 
-Write-Host "PASSED: Zero corporate attribution leaks found across $($trackedFiles.Count) tracked files." -ForegroundColor Green
+Write-Host "PASSED: Zero corporate attribution or private-repo leaks found across $($trackedFiles.Count) tracked files." -ForegroundColor Green
 Write-Host "Sole Developer: Yash Nalawde" -ForegroundColor Green
 exit 0
