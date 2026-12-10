@@ -123,4 +123,103 @@ public class HalvoniaParityTests
                 File.Delete(vsdxPath);
         }
     }
+
+    [Fact]
+    public void NeighborDiscovery_uses_lldp_enabled_capabilities_like_bulk_backup()
+    {
+        var lldp = """
+            ------------------------------------------------
+            Local Intf: Gi1/0/48
+            Chassis id: 00aa.bb11.2233
+            Port id: Te1/1/1
+            System Name: CORE-01.corp.local
+            System Description:
+            Cisco IOS Software [Cupertino], Catalyst L3 Switch Software (CAT9K_IOSXE)
+            System Capabilities: B,R
+            Enabled Capabilities: B,R
+            Management Addresses:
+                IP: 10.0.0.1
+            ------------------------------------------------
+            Local Intf: Gi1/0/12
+            Chassis id: 0050.5611.2233
+            Port id: eth0
+            System Name: build-server
+            System Description: Linux 6.1 x86_64
+            System Capabilities: B,R,S
+            Enabled Capabilities: S
+            Management Addresses:
+                IP: 10.0.5.20
+            """;
+
+        var neighbors = NeighborDiscovery.ParseLldpDetail(lldp);
+        Assert.Equal(2, neighbors.Count);
+        var core = Assert.Single(neighbors, n => n.DeviceName.StartsWith("CORE-01"));
+        Assert.True(core.IsNetworkDevice);
+        Assert.False(core.IsAp);
+        Assert.Equal("Gi1/0/48", core.LocalPort);
+        var server = Assert.Single(neighbors, n => n.DeviceName == "build-server");
+        Assert.True(server.IsEndpoint);
+
+        var peers = BoundedLiveCapture.ParsePeers("", lldp).ToList();
+        Assert.Equal([("10.0.0.1", false)], peers);
+    }
+
+    [Fact]
+    public void NeighborDiscovery_merges_cdp_and_lldp_observations_of_the_same_switch()
+    {
+        var cdp = """
+            -------------------------
+            Device ID: CORE-01(FOC1234X0AB)
+            Entry address(es):
+              IP address: 10.0.0.1
+            Platform: cisco C9500-24Y4C,  Capabilities: Router Switch IGMP
+            Interface: GigabitEthernet1/0/48,  Port ID (outgoing port): TenGigabitEthernet1/1/1
+            """;
+        var lldp = """
+            Local Intf: Gi1/0/48
+            Chassis id: 00aa.bb11.2233
+            Port id: Te1/1/1
+            System Name: CORE-01
+            Enabled Capabilities: B,R
+            Management Addresses:
+                IP: 10.0.0.1
+            """;
+        var merged = NeighborDiscovery.Parse(cdp, lldp);
+        var core = Assert.Single(merged);
+        Assert.Equal("10.0.0.1", core.IpAddress);
+        Assert.True(core.IsNetworkDevice);
+    }
+
+    [Theory]
+    [InlineData("configure terminal", true)]
+    [InlineData("conf t", true)]
+    [InlineData("write memory", true)]
+    [InlineData("copy running-config startup-config", true)]
+    [InlineData("reload", true)]
+    [InlineData("clear counters", true)]
+    [InlineData("config paging disable", false)]
+    [InlineData("show running-config", false)]
+    [InlineData("terminal length 0", false)]
+    public void ReadOnlyCommandPolicy_matches_bulk_backup_guard(string command, bool blocked) =>
+        Assert.Equal(blocked, ReadOnlyCommandPolicy.IsConfigurationPushCommand(command));
+
+    [Fact]
+    public void SecretRedactor_covers_generic_keys_but_keeps_prose_readable()
+    {
+        var raw = """
+            radius server ISE
+             key 7 0822455D0A16
+            wpa-psk ascii 0 HomeWifiPass
+            snmp-server user ops grp v3 auth sha AuthPass123 priv aes 128 PrivPass456
+            api-key=abc123token
+            Vault password incorrect for preset Core
+            """;
+        var redacted = SecretRedactor.Redact(raw);
+        Assert.DoesNotContain("0822455D0A16", redacted);
+        Assert.DoesNotContain("HomeWifiPass", redacted);
+        Assert.DoesNotContain("AuthPass123", redacted);
+        Assert.DoesNotContain("PrivPass456", redacted);
+        Assert.DoesNotContain("abc123token", redacted);
+        Assert.Contains("Vault password incorrect for preset Core", redacted);
+    }
 }

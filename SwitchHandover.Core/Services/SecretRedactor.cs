@@ -45,8 +45,21 @@ public static class SecretRedactor
         RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
 
     private static readonly Regex PskRegex = new(
-        @"((?:pre-shared-key|wpa-psk|crypto\s+isakmp\s+key)\s+(?:(?:hex|ascii|\d+)\s+)?)(?!\[REDACTED)[^\r\n\s]+",
+        @"((?:pre-shared-key|wpa-psk|crypto\s+isakmp\s+key)\s+(?:(?:hex|ascii|\d+)\s+)*)(?!\[REDACTED)[^\r\n\s]+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // Generic keyword, server-key (prose words after a keyword are left readable) and key=value secrets (same coverage as Bulk Switch Backup's sharing redactor).
+    private const string ValuePattern = @"(""[^""\r\n]*""|'[^'\r\n]*'|\S+)";
+    private static readonly Regex KeywordSecretRegex = new(
+        @"(?im)(\b(?:password|secret|community|key-string|passphrase|pre-shared-key|psk|wpa-psk|shared-secret|auth-password|priv-password)[ \t]+(?![^\r\n]*\[REDACTED)(?!(?:policy|complexity|minimum-length|history|strength|recovery|lifetime|aging|encryption|is|was|are|were|not|no|none|incorrect|invalid|required|configured|missing|for|of|to|and|or|the|a|an|must|should|failed|changed|saved|set|prompt|field|length|protected|presets?|profiles?|vault|redaction|redacted)\b)(?:(?:ascii|hex|encrypted|clear|ENC|aes|[0-9])[ \t]+)*)" + ValuePattern,
+        RegexOptions.Compiled);
+    private static readonly Regex ServerKeyRegex = new(
+        @"(?im)((?:^[ \t]*key[ \t]+(?!chain\b|config-key\b|\d+[ \t]*\r?$)|\b(?:tacacs-server|radius-server)[^\r\n]*?\bkey[ \t]+|\bencryption-key[ \t]+)(?![^\r\n]*\[REDACTED)(?:[0-9][ \t]+)?)" + ValuePattern,
+        RegexOptions.Compiled);
+    private static readonly Regex KeyValueSecretRegex = new(
+        @"(?im)(\b(?:password|secret|token|api-key|community)[ \t]*[=:][ \t]*)(?!\[REDACTED)" + ValuePattern,
+        RegexOptions.Compiled);
+    private static readonly Regex AuthUserHeaderRegex = new(@"(?im)(Auth User[ \t]*:[ \t]*)([^\r\n]+)", RegexOptions.Compiled);
 
     /// <summary>Masks a secret value showing at most <paramref name="visibleChars"/> leading characters.</summary>
     public static string Mask(string? value, int visibleChars = 3)
@@ -68,10 +81,14 @@ public static class SecretRedactor
         result = Type89Regex.Replace(result, "$1[REDACTED_HASH]");
         result = EnableSecretRegex.Replace(result, "$1[REDACTED]");
         result = UsernamePasswordRegex.Replace(result, "$1[REDACTED]");
-        result = SnmpCommunityRegex.Replace(result, m => $"{m.Groups[1].Value}{Mask(m.Groups[2].Value)}{m.Groups[3].Value}");
+        result = SnmpCommunityRegex.Replace(result, "$1[REDACTED]$3");
         result = SnmpAuthPrivRegex.Replace(result, "$1[REDACTED]");
         result = TacacsRadiusKeyRegex.Replace(result, "$1[REDACTED_KEY]");
         result = PskRegex.Replace(result, "$1[REDACTED_PSK]");
+        result = KeywordSecretRegex.Replace(result, "$1[REDACTED]");
+        result = ServerKeyRegex.Replace(result, "$1[REDACTED_KEY]");
+        result = KeyValueSecretRegex.Replace(result, "$1[REDACTED]");
+        result = AuthUserHeaderRegex.Replace(result, "$1[REDACTED]");
         return result;
     }
 }
