@@ -3,7 +3,7 @@
     Generates update_manifest.json describing release packages, hashes, and metadata.
 #>
 param(
-    [string]$Version = '2.0.0',
+    [string]$Version = '2.1.0',
     [string]$PackageDir = 'artifacts/packages'
 )
 
@@ -56,7 +56,7 @@ if (Test-Path $exePath) {
     }
 }
 
-$repoUrl = "https://github.com/LazyAutomatar/switch-handover-generator"
+$repoUrl = "https://github.com/LazyAutomatar/Switch-Handover-Generator"
 $primaryUrl = if (Test-Path $installerPath) { "$repoUrl/releases/download/v$Version/SwitchHandoverGenerator_UserSetup_v$Version.exe" } else { "$repoUrl/releases/download/v$Version/SwitchHandoverGenerator-v$Version-win-x64.zip" }
 $primaryHash = if (Test-Path $installerPath) { $installerHash } else { $zipHash }
 $primaryBytes = if (Test-Path $installerPath) { $installerBytes } else { $zipBytes }
