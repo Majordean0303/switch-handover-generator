@@ -154,8 +154,7 @@ public sealed class CredentialVault : IDisposable
     {
         RequireUnlocked();
         Directory.CreateDirectory(_folder);
-        using var lease = new FileStream(Path.Combine(_folder, "vault.lock"), FileMode.OpenOrCreate,
-            FileAccess.ReadWrite, FileShare.None);
+        using var lease = AcquireLockFile(Path.Combine(_folder, "vault.lock"));
         if (create ? Exists : !Exists || !CryptographicOperations.FixedTimeEquals(
                 SHA256.HashData(File.ReadAllBytes(VaultPath)), _lastFileHash!))
             throw new IOException("Vault changed in another session. Lock and unlock it before saving.");
@@ -184,6 +183,21 @@ public sealed class CredentialVault : IDisposable
         {
             CryptographicOperations.ZeroMemory(plain);
             if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    private static FileStream AcquireLockFile(string lockPath)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (attempt < 30)
+            {
+                Thread.Sleep(50);
+            }
         }
     }
 

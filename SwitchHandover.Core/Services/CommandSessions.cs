@@ -135,6 +135,9 @@ public sealed class SshTelnetSessionFactory : ICommandSessionFactory
     {
         private static readonly Regex Prompt = new(@"(?:^|[\r\n])\s*[\w.\-]+(?:\([^)]*\))?[>#]\s*$", RegexOptions.Compiled);
         private static readonly Regex Login = new(@"(?:[Uu]sername|[Ll]ogin|[Pp]assword):\s*$|(?:^|[\r\n])\s*[\w.\-]+(?:\([^)]*\))?[>#]\s*$", RegexOptions.Compiled);
+        private static readonly Regex AnsiEscapeRegex = new(@"\x1B\[[0-?]*[ -/]*[@-~]|\x08", RegexOptions.Compiled);
+        private static readonly Regex RejectedCommandRegex = new(@"(?im)^\s*%?\s*(?:Invalid|Unrecognized|Unknown|Incomplete|Ambiguous)\b", RegexOptions.Compiled);
+        private static readonly Regex ConfigPushCommandRegex = new(@"^(?:conf(?:ig(?:ure)?)?|system-view|set|delete|commit|save|write|copy|reload|reboot|erase|debug|clear|reset|format)(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         public string Hostname { get; private set; } = "";
         public string Protocol => protocol;
         public async Task InitializeAsync(DeviceCredentials credentials, CancellationToken token)
@@ -166,20 +169,27 @@ public sealed class SshTelnetSessionFactory : ICommandSessionFactory
             }
             var prompt = Prompt.Match(response).Value.Trim();
             Hostname = Regex.Replace(prompt, @"(?:\([^)]*\))?[>#]\s*$", "").Trim();
-            await ExecuteAsync("terminal length 0", token);
+            var pagingResult = await ExecuteAsync("terminal length 0", token);
+            if (RejectedCommandRegex.IsMatch(pagingResult))
+            {
+                await ExecuteAsync("terminal datadump", token);
+            }
         }
         public async Task<string> ExecuteAsync(string command, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested();
             if (command.Contains('\r') || command.Contains('\n'))
                 throw new ArgumentException("Commands must be single-line values.");
+            if (ConfigPushCommandRegex.IsMatch(command.Trim()))
+                throw new InvalidOperationException($"Read-only policy blocked configuration/write command: '{command.Trim()}'.");
             while (terminal.DataAvailable)
             {
                 token.ThrowIfCancellationRequested();
                 await terminal.ReadAsync(token);
             }
             await terminal.WriteAsync(command + "\r\n", token);
-            return await ReadUntilAsync(Prompt, token);
+            var raw = await ReadUntilAsync(Prompt, token);
+            return (raw.IndexOf('\x1B') >= 0 || raw.IndexOf('\x08') >= 0) ? AnsiEscapeRegex.Replace(raw, "") : raw;
         }
         private async Task<string> ReadUntilAsync(Regex pattern, CancellationToken token)
         {

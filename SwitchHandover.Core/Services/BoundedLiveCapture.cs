@@ -41,12 +41,15 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
                     await using var session = await ConnectWithFallbackAsync(target.Ip, credentialsPool, ct);
                     var text = new StringBuilder($"Device IP: {target.Ip}\nDevice Type: {(target.IsAp ? "AP" : "Switch")}\nProtocol: SSH\n");
                     var cdp = "";
+                    var lldp = "";
                     foreach (var command in target.IsAp ? ApCommands : SwitchCommands)
                     {
                         ct.ThrowIfCancellationRequested();
                         var output = await session.ExecuteAsync(command, ct);
                         if (command == "show cdp neighbors detail")
                             cdp = output;
+                        else if (command == "show lldp neighbors detail")
+                            lldp = output;
                         text.AppendLine("==============================\nCommand: " + command + "\n==============================");
                         text.AppendLine(output);
                     }
@@ -56,7 +59,7 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
                     files.Add(path);
                     log?.Invoke(target.Ip + ": capture saved.");
                     if (options.Traverse && !target.IsAp)
-                    foreach (var p in ParsePeers(cdp))
+                    foreach (var p in ParsePeers(cdp + "\n" + lldp))
                     if ((!p.IsAp || options.IncludeAps) && InScope(p.Ip, options.SubnetFilter))
                         peers.Add(p);
                 }
@@ -104,20 +107,73 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
         }
         throw lastAuthFailure ?? new UnauthorizedAccessException($"All {credentialsPool.Count} credential profile(s) failed for {host}.");
     }
+    public static bool IsUsableDiscoveryAddress(string address)
+    {
+        if (!IPAddress.TryParse(address, out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+            return false;
+        var bytes = ip.GetAddressBytes();
+        return bytes[0] is > 0 and < 224 && bytes[0] != 127 && !(bytes[0] == 169 && bytes[1] == 254);
+    }
+
     public static IEnumerable<(string Ip, bool IsAp)> ParsePeers(string text)
     {
-        foreach (var block in Regex.Split(text, @"Device ID:", RegexOptions.IgnoreCase).Skip(1))
+        if (string.IsNullOrWhiteSpace(text)) yield break;
+        var seenIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 1. CDP Detail blocks
+        foreach (var block in Regex.Split(text, @"Device[ -]ID:", RegexOptions.IgnoreCase).Skip(1))
         {
-            var ip = Regex.Match(block, @"(?:IP|IPv4) address:\s*((?:\d{1,3}\.){3}\d{1,3})", RegexOptions.IgnoreCase);
-            if (!ip.Success || !IPAddress.TryParse(ip.Groups[1].Value, out _))
+            var ip = Regex.Match(block, @"(?:Primary Management Address:\s*(?:IP|IPv4)\s+|(?:IP|IPv4)\s*[Aa]ddress:\s*)((?:\d{1,3}\.){3}\d{1,3})", RegexOptions.IgnoreCase);
+            if (!ip.Success) continue;
+            string addr = ip.Groups[1].Value.Trim();
+            if (!IsUsableDiscoveryAddress(addr)) continue;
+
+            bool isPhone = Regex.IsMatch(block, @"Host Phone|Cisco IP Phone|Polycom|Yealink|Avaya|Mitel|\bATA\d*\b|\bCP-\d|^\s*SEP[0-9A-F]{12}", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+            if (isPhone) continue;
+
+            bool isAp = Regex.IsMatch(block, @"WLAN Access Point|AIR-|C91\d|CW91\d|Aironet|CAPWAP", RegexOptions.IgnoreCase);
+            bool isEndpoint = Regex.IsMatch(block, @"Capabilities:[^\r\n]*\bHost\b", RegexOptions.IgnoreCase) &&
+                              !Regex.IsMatch(block, @"Capabilities:[^\r\n]*\b(Switch|Router)\b", RegexOptions.IgnoreCase);
+            if (isEndpoint && !isAp) continue;
+
+            if (!isAp && !Regex.IsMatch(block, @"Capabilities:[^\r\n]*\b(Switch|Router|Trans-Bridge)\b", RegexOptions.IgnoreCase))
                 continue;
-            var isPhone = Regex.IsMatch(block, @"Host Phone|Cisco IP Phone|\bCP-\d|^\s*SEP[0-9A-F]{12}", RegexOptions.IgnoreCase);
-            if (isPhone)
+
+            if (seenIps.Add(addr))
+                yield return (addr, isAp);
+        }
+
+        // 2. LLDP Detail blocks
+        foreach (var block in Regex.Split(text, @"(?im)^-\s*-{9,}.*$|(?=^[ \t]*(?:Local (?:Intf|Interface|Port id))[ \t]*:)", RegexOptions.Compiled))
+        {
+            if (string.IsNullOrWhiteSpace(block) || !Regex.IsMatch(block, @"(?im)^[ \t]*(?:System Name|Chassis id)[ \t]*:"))
                 continue;
-            var isAp = Regex.IsMatch(block, @"WLAN Access Point|AIR-|C91\d", RegexOptions.IgnoreCase);
-            if (!isAp && !Regex.IsMatch(block, @"Capabilities:[^\r\n]*\b(Switch|Router)\b", RegexOptions.IgnoreCase))
-                continue;
-            yield return (ip.Groups[1].Value, isAp);
+
+            var mgmt = Regex.Match(block, @"(?im)^[ \t]*Management Address(?:es|\(es\))?[ \t]*:[ \t]*(?:\r?\n[ \t]*)?(?:(?:IP|IPv4)[ \t]*:[ \t]*)?((?:\d{1,3}\.){3}\d{1,3})");
+            if (!mgmt.Success) continue;
+            string addr = mgmt.Groups[1].Value.Trim();
+            if (!IsUsableDiscoveryAddress(addr)) continue;
+
+            string caps = Regex.Match(block, @"(?im)^[ \t]*(?:Enabled|System) Capabilities[ \t]*:[ \t]*([^\r\n]*)").Groups[1].Value;
+            string sysDesc = Regex.Match(block, @"(?im)^[ \t]*System Description[ \t]*:[ \t]*([^\r\n]*)").Groups[1].Value;
+            string sysName = Regex.Match(block, @"(?im)^[ \t]*System Name[ \t]*:[ \t]*([^\r\n]*)").Groups[1].Value;
+
+            bool isPhone = Regex.IsMatch(caps, @"\b(?:T|Telephone|Phone)\b", RegexOptions.IgnoreCase) ||
+                           sysName.TrimStart().StartsWith("SEP", StringComparison.OrdinalIgnoreCase) ||
+                           Regex.IsMatch(sysDesc, @"\b(?:IP Phone|Telephone|Polycom|Yealink|Avaya|CP-\d+)\b", RegexOptions.IgnoreCase);
+            if (isPhone) continue;
+
+            bool isEndpoint = Regex.IsMatch(caps, @"\b(?:S|Station(?:\s+Only)?|Host)\b", RegexOptions.IgnoreCase) &&
+                              !Regex.IsMatch(caps, @"\b(?:B|R|Bridge|Router|W|WLAN)\b", RegexOptions.IgnoreCase);
+            if (isEndpoint) continue;
+
+            bool isAp = Regex.IsMatch(caps, @"\b(?:W|WLAN|WLAN Access Point|Access[- ]Point)\b", RegexOptions.IgnoreCase) ||
+                        Regex.IsMatch(sysDesc, @"\b(?:AIR-(?:C|S)?AP[\w-]*|C91[\w-]*|CW91[\w-]*|Aironet|CAPWAP)\b", RegexOptions.IgnoreCase);
+            bool isSwitchOrRouter = Regex.IsMatch(caps, @"\b(?:B|R|Bridge|Router)\b", RegexOptions.IgnoreCase);
+            if (!isAp && !isSwitchOrRouter) continue;
+
+            if (seenIps.Add(addr))
+                yield return (addr, isAp);
         }
     }
     public static bool InScope(string address, string filter)

@@ -379,7 +379,14 @@ public sealed record HandoverAnalysis(
         var layout = DiagramLayoutEngine.Build(nodes, links, null, token);
         var capacities = BuildCapacities(switches, ports, allPorts, sfps);
         var auditFindings = BuildAuditFindings(switches, ports, allPorts, sfps);
-        return new(switches, ports, sfps, allPorts, graph, layout, notes, vlans, capacities, portChannels, auditFindings);
+        foreach (var f in auditFindings)
+        {
+            f.Target = SecretRedactor.Redact(f.Target);
+            f.Finding = SecretRedactor.Redact(f.Finding);
+            f.Recommendation = SecretRedactor.Redact(f.Recommendation);
+        }
+        var redactedNotes = notes.Select(SecretRedactor.Redact).ToList();
+        return new(switches, ports, sfps, allPorts, graph, layout, redactedNotes, vlans, capacities, portChannels, auditFindings);
     }
 
     private static List<PortCapacitySummary> BuildCapacities(

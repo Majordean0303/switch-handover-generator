@@ -172,7 +172,9 @@ public class OpenXmlVisioExporter : IVisioExporter
         sb.AppendLine("    <SnapExtensions>34</SnapExtensions>");
         sb.AppendLine("  </DocumentSettings>");
         sb.AppendLine("  <Colors/>");
-        sb.AppendLine("  <FaceNames/>");
+        sb.AppendLine("  <FaceNames>");
+        sb.AppendLine("    <FaceName NameU='Calibri' UnicodeRanges='-469750017 -1040178053 9 0' CharSets='536871423 0' Panose='2 15 5 2 2 2 4 3 2 4' Flags='357'/>");
+        sb.AppendLine("  </FaceNames>");
         sb.AppendLine("  <StyleSheets>");
         sb.AppendLine("    <StyleSheet ID='0' NameU='No Style' Name='No Style'>");
         sb.AppendLine("      <Cell N='EnableFillProps' V='1'/>");
@@ -186,9 +188,10 @@ public class OpenXmlVisioExporter : IVisioExporter
         sb.AppendLine("      <Cell N='LineWeight' V='0.01'/>");
         sb.AppendLine("      <Cell N='LineColor' V='#333333'/>");
         sb.AppendLine("      <Cell N='FillForegnd' V='#FFFFFF'/>");
-        sb.AppendLine("      <Cell N='Char.Size' V='0.11'/>");
-        sb.AppendLine("      <Cell N='Char.Color' V='#1A1A1A'/>");
         sb.AppendLine("      <Cell N='VerticalAlign' V='1'/>");
+        sb.AppendLine("      <Section N='Character'>");
+        AppendCharacterRow(sb, "        ", 0, "0.11", 0, "#1A1A1A");
+        sb.AppendLine("      </Section>");
         sb.AppendLine("      <Section N='Paragraph'>");
         sb.AppendLine("        <Row IX='0'><Cell N='HorzAlign' V='1'/></Row>");
         sb.AppendLine("      </Section>");
@@ -381,8 +384,9 @@ public class OpenXmlVisioExporter : IVisioExporter
                 mSb.AppendLine("      <Cell N='BottomMargin' V='0.04'/>");
                 mSb.AppendLine("      <Cell N='LeftMargin' V='0.05'/>");
                 mSb.AppendLine("      <Cell N='RightMargin' V='0.05'/>");
-                mSb.AppendLine("      <Cell N='Char.Size' V='0.11'/>");
-                mSb.AppendLine("      <Cell N='Char.Color' V='#FFFFFF'/>");
+                mSb.AppendLine("      <Section N='Character'>");
+                AppendCharacterRow(mSb, "        ", 0, "0.11", 1, "#FFFFFF");
+                mSb.AppendLine("      </Section>");
                 mSb.AppendLine("      <Section N='Paragraph'>");
                 mSb.AppendLine("        <Row IX='0'><Cell N='HorzAlign' V='1'/></Row>");
                 mSb.AppendLine("      </Section>");
@@ -505,8 +509,9 @@ public class OpenXmlVisioExporter : IVisioExporter
                 pageSb.AppendLine("      <Cell N='BottomMargin' V='0.04'/>");
                 pageSb.AppendLine("      <Cell N='LeftMargin' V='0.05'/>");
                 pageSb.AppendLine("      <Cell N='RightMargin' V='0.05'/>");
-                pageSb.AppendLine("      <Cell N='Char.Size' V='0.11'/>");
-                pageSb.AppendLine("      <Cell N='Char.Color' V='#FFFFFF'/>");
+                pageSb.AppendLine("      <Section N='Character'>");
+                AppendCharacterRow(pageSb, "        ", 0, "0.11", 1, "#FFFFFF");
+                pageSb.AppendLine("      </Section>");
 
                 // Explicit Geometry so shape is never drawn 1x1
                 pageSb.AppendLine("      <Section N='Geometry' IX='0'>");
@@ -645,8 +650,9 @@ public class OpenXmlVisioExporter : IVisioExporter
                     pageSb.AppendLine("      <Cell N='BottomMargin' V='0'/>");
                     pageSb.AppendLine("      <Cell N='LeftMargin' V='0.02'/>");
                     pageSb.AppendLine("      <Cell N='RightMargin' V='0.02'/>");
-                    pageSb.AppendLine("      <Cell N='Char.Size' V='0.09'/>");
-                    pageSb.AppendLine("      <Cell N='Char.Color' V='#263238'/>");
+                    pageSb.AppendLine("      <Section N='Character'>");
+                    AppendCharacterRow(pageSb, "        ", 0, "0.09", 0, "#263238");
+                    pageSb.AppendLine("      </Section>");
                     pageSb.AppendLine("      <Section N='Geometry' IX='0'>");
                     pageSb.AppendLine("        <Cell N='NoFill' V='0'/>");
                     pageSb.AppendLine("        <Row T='MoveTo' IX='1'><Cell N='X' V='0'/><Cell N='Y' V='0'/></Row>");
@@ -709,8 +715,9 @@ public class OpenXmlVisioExporter : IVisioExporter
                     pageSb.AppendLine("      <Cell N='BottomMargin' V='0'/>");
                     pageSb.AppendLine("      <Cell N='LeftMargin' V='0.02'/>");
                     pageSb.AppendLine("      <Cell N='RightMargin' V='0.02'/>");
-                    pageSb.AppendLine("      <Cell N='Char.Size' V='0.09'/>");
-                    pageSb.AppendLine("      <Cell N='Char.Color' V='#263238'/>");
+                    pageSb.AppendLine("      <Section N='Character'>");
+                    AppendCharacterRow(pageSb, "        ", 0, "0.09", 0, "#263238");
+                    pageSb.AppendLine("      </Section>");
                     pageSb.AppendLine("      <Section N='Geometry' IX='0'>");
                     pageSb.AppendLine("        <Cell N='NoFill' V='0'/>");
                     pageSb.AppendLine("        <Row T='MoveTo' IX='1'><Cell N='X' V='0'/><Cell N='Y' V='0'/></Row>");
@@ -781,10 +788,24 @@ public class OpenXmlVisioExporter : IVisioExporter
         return result.Trim();
     }
 
+    private static void AppendCharacterRow(StringBuilder sb, string indent, int index, string size, int style, string color)
+    {
+        sb.AppendLine($"{indent}<Row IX='{index}'>");
+        sb.AppendLine($"{indent}  <Cell N='Font' V='Calibri'/>");
+        sb.AppendLine($"{indent}  <Cell N='Color' V='{color}'/>");
+        sb.AppendLine($"{indent}  <Cell N='Style' V='{style}'/>");
+        sb.AppendLine($"{indent}  <Cell N='Case' V='0'/>");
+        sb.AppendLine($"{indent}  <Cell N='Pos' V='0'/>");
+        sb.AppendLine($"{indent}  <Cell N='FontScale' V='1'/>");
+        sb.AppendLine($"{indent}  <Cell N='Size' V='{size}'/>");
+        sb.AppendLine($"{indent}</Row>");
+    }
+
     private string Escape(string val)
     {
         if (string.IsNullOrEmpty(val)) return "";
-        return SecurityElement.Escape(val) ?? "";
+        var clean = new string(val.Where(ch => ch == '\t' || ch == '\n' || ch == '\r' || (ch >= 0x20 && ch <= 0xD7FF) || (ch >= 0xE000 && ch <= 0xFFFD)).ToArray());
+        return SecurityElement.Escape(clean) ?? "";
     }
 
     private void AddZipEntry(ZipArchive archive, string entryName, string content)
@@ -1005,9 +1026,9 @@ public class OpenXmlVisioExporter : IVisioExporter
             pageSb.AppendLine("      <Cell N='BottomMargin' V='0.04'/>");
             pageSb.AppendLine("      <Cell N='LeftMargin' V='0.05'/>");
             pageSb.AppendLine("      <Cell N='RightMargin' V='0.05'/>");
-            pageSb.AppendLine("      <Cell N='Char.Size' V='0.12'/>");
-            pageSb.AppendLine("      <Cell N='Char.Style' V='1'/>");
-            pageSb.AppendLine("      <Cell N='Char.Color' V='#FFFFFF'/>");
+            pageSb.AppendLine("      <Section N='Character'>");
+            AppendCharacterRow(pageSb, "        ", 0, "0.12", 1, "#FFFFFF");
+            pageSb.AppendLine("      </Section>");
             pageSb.AppendLine("      <Section N='Geometry' IX='0'>");
             pageSb.AppendLine("        <Cell N='NoFill' V='0'/>");
             pageSb.AppendLine("        <Row T='MoveTo' IX='1'><Cell N='X' V='0'/><Cell N='Y' V='0'/></Row>");
@@ -1077,8 +1098,8 @@ public class OpenXmlVisioExporter : IVisioExporter
             pageSb.AppendLine("        <Row IX='1'><Cell N='HorzAlign' V='1'/></Row>");
             pageSb.AppendLine("      </Section>");
             pageSb.AppendLine("      <Section N='Character'>");
-            pageSb.AppendLine("        <Row IX='0'><Cell N='Char.Size' V='0.11'/><Cell N='Char.Style' V='1'/><Cell N='Char.Color' V='#000000'/></Row>");
-            pageSb.AppendLine("        <Row IX='1'><Cell N='Char.Size' V='0.095'/><Cell N='Char.Style' V='1'/><Cell N='Char.Color' V='#222222'/></Row>");
+            AppendCharacterRow(pageSb, "        ", 0, "0.11", 1, "#000000");
+            AppendCharacterRow(pageSb, "        ", 1, "0.095", 1, "#222222");
             pageSb.AppendLine("      </Section>");
             pageSb.AppendLine("      <Section N='Geometry' IX='0'>");
             pageSb.AppendLine("        <Cell N='NoFill' V='1'/>");
@@ -1199,8 +1220,9 @@ public class OpenXmlVisioExporter : IVisioExporter
             pageSb.AppendLine($"          <Cell N='D' V='{Inv(h.H)}' F='Height*1'/>");
             pageSb.AppendLine("        </Row>");
             pageSb.AppendLine("      </Section>");
-            pageSb.AppendLine("      <Cell N='Char.Size' V='0.08'/>");
-            pageSb.AppendLine("      <Cell N='Char.Color' V='#C0392B'/>");
+            pageSb.AppendLine("      <Section N='Character'>");
+            AppendCharacterRow(pageSb, "        ", 0, "0.08", 1, "#C0392B");
+            pageSb.AppendLine("      </Section>");
             pageSb.AppendLine("      <Cell N='VerticalAlign' V='1'/>");
             pageSb.AppendLine("      <Cell N='TopMargin' V='0'/><Cell N='BottomMargin' V='0'/>");
             pageSb.AppendLine("      <Section N='Paragraph'><Row IX='0'><Cell N='HorzAlign' V='1'/></Row></Section>");
@@ -1266,8 +1288,9 @@ public class OpenXmlVisioExporter : IVisioExporter
                 pageSb.AppendLine("      <Cell N='BottomMargin' V='0'/>");
                 pageSb.AppendLine("      <Cell N='LeftMargin' V='0.02'/>");
                 pageSb.AppendLine("      <Cell N='RightMargin' V='0.02'/>");
-                pageSb.AppendLine("      <Cell N='Char.Size' V='0.09'/>");
-                pageSb.AppendLine("      <Cell N='Char.Color' V='#263238'/>");
+                pageSb.AppendLine("      <Section N='Character'>");
+                AppendCharacterRow(pageSb, "        ", 0, "0.09", 0, "#263238");
+                pageSb.AppendLine("      </Section>");
                 pageSb.AppendLine("      <Section N='Geometry' IX='0'>");
                 pageSb.AppendLine("        <Cell N='NoFill' V='0'/>");
                 pageSb.AppendLine("        <Row T='MoveTo' IX='1'><Cell N='X' V='0'/><Cell N='Y' V='0'/></Row>");
@@ -1336,8 +1359,9 @@ public class OpenXmlVisioExporter : IVisioExporter
                 pageSb.AppendLine("      <Cell N='BottomMargin' V='0'/>");
                 pageSb.AppendLine("      <Cell N='LeftMargin' V='0.02'/>");
                 pageSb.AppendLine("      <Cell N='RightMargin' V='0.02'/>");
-                pageSb.AppendLine("      <Cell N='Char.Size' V='0.09'/>");
-                pageSb.AppendLine("      <Cell N='Char.Color' V='#263238'/>");
+                pageSb.AppendLine("      <Section N='Character'>");
+                AppendCharacterRow(pageSb, "        ", 0, "0.09", 0, "#263238");
+                pageSb.AppendLine("      </Section>");
                 pageSb.AppendLine("      <Section N='Geometry' IX='0'>");
                 pageSb.AppendLine("        <Cell N='NoFill' V='0'/>");
                 pageSb.AppendLine("        <Row T='MoveTo' IX='1'><Cell N='X' V='0'/><Cell N='Y' V='0'/></Row>");
