@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace VisioCreator.Core.Models;
@@ -40,8 +41,8 @@ public record Device
     public string? Site { get; set; }
     public string Role { get; set; } = "Unknown";
     public bool IsManualRole { get; set; }
+    public int ApCount { get; set; }
 
-    // New Module 3 properties
     public int Tier { get; set; }
     public string? StencilKey { get; set; }
     public bool IsAp { get; set; }
@@ -54,38 +55,37 @@ public record Device
     public List<Interface> Interfaces { get; set; } = new();
     public List<PortChannel> PortChannels { get; set; } = new();
 
+    // Creator can give a controller the Distribution layout role and a WLC stencil.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsWlcDevice =>
+        Role.Contains("WLC", StringComparison.OrdinalIgnoreCase) ||
+        Hostname.Contains("WLC", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(StencilKey, "wlc", StringComparison.OrdinalIgnoreCase) ||
+        Model?.Contains("C9800", StringComparison.OrdinalIgnoreCase) == true ||
+        Model?.Contains("AIR-CT", StringComparison.OrdinalIgnoreCase) == true;
+
     public bool IsPhoneDevice =>
         IsPhone ||
         Role is "Phone" or "IP Phones" ||
         StencilKey == "ip_phone" ||
-        (Model?.Contains("IP Phone", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (Model?.StartsWith("CP-", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (Hostname.StartsWith("SEP", System.StringComparison.OrdinalIgnoreCase) && Hostname.Length == 15) ||
-        Hostname.StartsWith("ATA", System.StringComparison.OrdinalIgnoreCase) ||
-        Hostname.StartsWith("CIP-", System.StringComparison.OrdinalIgnoreCase) ||
-        (CdpCapability?.Contains("Host Phone", System.StringComparison.OrdinalIgnoreCase) == true);
+        (Model?.Contains("IP Phone", StringComparison.OrdinalIgnoreCase) == true) ||
+        (Model?.StartsWith("CP-", StringComparison.OrdinalIgnoreCase) == true) ||
+        (Hostname.StartsWith("SEP", StringComparison.OrdinalIgnoreCase) && Hostname.Length == 15) ||
+        Hostname.StartsWith("ATA", StringComparison.OrdinalIgnoreCase) ||
+        Hostname.StartsWith("CIP-", StringComparison.OrdinalIgnoreCase) ||
+        (CdpCapability?.Contains("Host Phone", StringComparison.OrdinalIgnoreCase) == true);
 
     public bool IsApDevice =>
         IsAp ||
-        Role is "AP" or "Campus AP" or "Access Point" ||
+        Role == "AP" ||
         StencilKey == "ap" ||
-        (CdpCapability?.Contains("WLAN Access Point", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpCapability?.Contains("Access-Point", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpCapability?.Contains("Trans-Bridge", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpCapability?.Contains("WLAN", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (Model?.Contains("AIR-", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (Model?.Contains("C91", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (Model?.Contains("CW91", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (Model?.Contains("Catalyst Wireless", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (Model?.Contains("Aironet", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (Model?.Contains("MR-", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpPlatform?.Contains("AIR-", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpPlatform?.Contains("C91", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpPlatform?.Contains("CW91", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpPlatform?.Contains("Catalyst Wireless", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpPlatform?.Contains("Aironet", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpPlatform?.Contains("MR-", System.StringComparison.OrdinalIgnoreCase) == true) ||
-        (!string.IsNullOrEmpty(Hostname) && System.Text.RegularExpressions.Regex.IsMatch(Hostname, @"(?i)RuckusAP|(?:^|[-_])(?:AP|WAP)(?:[-_\d]|$)|[-_](?:AP|WAP)\b|\b(?:AP|WAP)\d+"));
+        (CdpCapability?.Contains("WLAN Access Point", StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpCapability?.Contains("WLAN", StringComparison.OrdinalIgnoreCase) == true && CdpCapability?.Contains("Trans-Bridge", StringComparison.OrdinalIgnoreCase) == true) ||
+        (Model?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true) ||
+        (Model?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true) ||
+        (Model?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true);
 }
 
 public enum LinkType

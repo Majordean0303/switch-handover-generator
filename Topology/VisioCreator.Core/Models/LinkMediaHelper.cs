@@ -99,10 +99,10 @@ public static class LinkMediaHelper
     }
 
     private static bool IsLeafRole(string? role) =>
-        role is "AP" or "Printer" or "Phone" or "IP Phone" or "IP Phones";
+        role is "AP" or "Campus AP" or "Printer" or "Phone" or "IP Phone" or "IP Phones";
 
     private static bool IsBackboneRole(string? role) =>
-        role is "Core" or "Distribution" or "Router" or "Firewall";
+        role is "Core" or "Core Switch" or "Distribution" or "Distribution Switch" or "Router" or "Firewall";
 
     public static bool IsFiberPort(string? port)
     {

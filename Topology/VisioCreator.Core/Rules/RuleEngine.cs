@@ -64,12 +64,12 @@ public class RuleProfile
             {
                 new ClassificationRule { RuleName = "Core Switch", Priority = 10, HostnameRegex = @"(?i)[-_]CORE[-_]|_CSW|^CORE[-_]", Role = "Core", Tier = 1, StencilKey = "core_switch" },
                 new ClassificationRule { RuleName = "Distribution Switch", Priority = 20, HostnameRegex = @"(?i)-DIST-|_DIST_|^DIST[-_]", Role = "Distribution", Tier = 2, StencilKey = "dist_switch" },
-                
+
                 new ClassificationRule { RuleName = "Router by MikroTik Platform", Priority = 25, CdpPlatformContains = "MikroTik", Role = "Router", Tier = 1, StencilKey = "router" },
                 new ClassificationRule { RuleName = "Router by MikroTik Name", Priority = 26, HostnameRegex = @"(?i)MikroTik", Role = "Router", Tier = 1, StencilKey = "router" },
-                
+
                 new ClassificationRule { RuleName = "Access Switch", Priority = 30, HostnameRegex = @"(?i)-ACCESS-|-ACC-|_ASW|_ACCESS_|^ACCESS[-_]|^ACC[-_]", Role = "Access", Tier = 3, StencilKey = "access_switch" },
-                
+
                 new ClassificationRule { RuleName = "AP by Model", Priority = 40, ModelContains = "AIR-", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
                 new ClassificationRule { RuleName = "AP by CDP Platform", Priority = 41, CdpPlatformContains = "AIR-", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
                 new ClassificationRule { RuleName = "AP by C91 Platform", Priority = 42, CdpPlatformContains = "C91", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
@@ -83,19 +83,20 @@ public class RuleProfile
                 new ClassificationRule { RuleName = "AP by Trans-Bridge Capability", Priority = 44, CdpCapability = "Trans-Bridge", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
                 new ClassificationRule { RuleName = "AP by WLAN Capability", Priority = 45, CdpCapability = "WLAN", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
                 new ClassificationRule { RuleName = "AP by Hostname Pattern", Priority = 46, HostnameRegex = @"(?i)RuckusAP|(?:^|[-_])(?:AP|WAP)(?:[-_\d]|$)|[-_](?:AP|WAP)\b|\b(?:AP|WAP)\d+", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
-                
+
                 new ClassificationRule { RuleName = "Router by Name", Priority = 50, HostnameRegex = @"(?i)-RT-|_RT|_WAN|WAN", Role = "Router", Tier = 1, StencilKey = "router" },
                 new ClassificationRule { RuleName = "Router by ISR Model", Priority = 51, ModelContains = "ISR", Role = "Router", Tier = 1, StencilKey = "router" },
                 new ClassificationRule { RuleName = "Router by ASR Model", Priority = 52, ModelContains = "ASR", Role = "Router", Tier = 1, StencilKey = "router" },
                 new ClassificationRule { RuleName = "Router by C8000 Model", Priority = 53, ModelContains = "C8", Role = "Router", Tier = 1, StencilKey = "router" },
 
                 new ClassificationRule { RuleName = "Firewall by FortiGate Model", Priority = 54, ModelContains = "FortiGate", Role = "Firewall", Tier = 1, StencilKey = "firewall" },
+                new ClassificationRule { RuleName = "Firewall by FortiGate Platform", Priority = 54, CdpPlatformContains = "FortiGate", Role = "Firewall", Tier = 1, StencilKey = "firewall" },
                 new ClassificationRule { RuleName = "Firewall by FG Model", Priority = 54, ModelContains = "FG-", Role = "Firewall", Tier = 1, StencilKey = "firewall" },
                 new ClassificationRule { RuleName = "Firewall by FG Prefix", Priority = 54, ModelContains = "FG200", Role = "Firewall", Tier = 1, StencilKey = "firewall" },
                 new ClassificationRule { RuleName = "Firewall by Name", Priority = 55, HostnameRegex = @"(?i)[-_]FW[-_]|[-_]FW$|^FW[-_]|Firewall|FortiGate|FortiFW|(?:\b|_)(?:Primary|Secondary)(?:\.|\b|_)", Role = "Firewall", Tier = 1, StencilKey = "firewall" },
                 new ClassificationRule { RuleName = "Firewall by ASA Model", Priority = 56, ModelContains = "ASA", Role = "Firewall", Tier = 1, StencilKey = "firewall" },
                 new ClassificationRule { RuleName = "Firewall by FPR Model", Priority = 57, ModelContains = "FPR", Role = "Firewall", Tier = 1, StencilKey = "firewall" },
-                
+
                 // Switch Models
                 new ClassificationRule { RuleName = "Core Switch by C9500/C9600/Nexus Model", Priority = 58, ModelContains = "C9500", Role = "Core", Tier = 1, StencilKey = "core_switch" },
                 new ClassificationRule { RuleName = "Core Switch by C9600 Model", Priority = 58, ModelContains = "C9600", Role = "Core", Tier = 1, StencilKey = "core_switch" },
@@ -111,7 +112,7 @@ public class RuleProfile
                 new ClassificationRule { RuleName = "Switch by C3650/C3750/C3560 Model", Priority = 66, ModelContains = "C3650", Role = "Access", Tier = 3, StencilKey = "access_switch" },
                 new ClassificationRule { RuleName = "Switch by C3750 Model", Priority = 66, ModelContains = "C3750", Role = "Access", Tier = 3, StencilKey = "access_switch" },
                 new ClassificationRule { RuleName = "Switch by C3560 Model", Priority = 66, ModelContains = "C3560", Role = "Access", Tier = 3, StencilKey = "access_switch" },
-                
+
                 // IP Phones
                 new ClassificationRule { RuleName = "IP Phone by Yealink A30", Priority = 69, HostnameRegex = @"(?i)^A\d{2}$|^MeetingBar|^Yealink", Role = "Phone", Tier = 5, StencilKey = "ip_phone", IsExternal = false },
                 new ClassificationRule { RuleName = "IP Phone by Model A30", Priority = 69, ModelContains = "A30", Role = "Phone", Tier = 5, StencilKey = "ip_phone", IsExternal = false },
@@ -123,7 +124,7 @@ public class RuleProfile
 
                 // Cambium RF
                 new ClassificationRule { RuleName = "Cambium RF", Priority = 74, HostnameRegex = @"(?i)450i|450b|^NP\d+", Role = "External", Tier = 5, StencilKey = "rf_bridge", IsExternal = true },
-                
+
                 // WLC
                 new ClassificationRule { RuleName = "WLC by Name", Priority = 75, HostnameRegex = @"(?i)WLC", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
                 new ClassificationRule { RuleName = "WLC by Model", Priority = 76, ModelContains = "AIR-CT", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
@@ -195,7 +196,7 @@ public class RuleEngine
             if (!linkCounts.ContainsKey(link.Destination)) linkCounts[link.Destination] = 0;
             linkCounts[link.Source]++;
             linkCounts[link.Destination]++;
-            
+
             if (!neighborMap.ContainsKey(link.Destination)) neighborMap[link.Destination] = new List<Link>();
             neighborMap[link.Destination].Add(link);
         }
@@ -209,25 +210,30 @@ public class RuleEngine
             var cdpCapability = device.CdpCapability ?? "";
             var model = device.Model ?? "";
             var hostname = device.Hostname ?? "";
-            
+
             var matched = false;
 
             foreach (var (rule, hostnamePattern) in _rules)
             {
+                if (!rule.IsAp && device.IsApDevice && (rule.Role is "Core" or "Distribution" or "Access" or "Router" or "Firewall"))
+                {
+                    continue;
+                }
+
                 bool matches = true;
 
                 if (hostnamePattern is not null && !hostnamePattern.IsMatch(hostname)) matches = false;
                 if (matches && !string.IsNullOrEmpty(rule.ModelContains) && !model.Contains(rule.ModelContains, StringComparison.OrdinalIgnoreCase)) matches = false;
                 if (matches && !string.IsNullOrEmpty(rule.CdpPlatformContains) && !cdpPlatform.Contains(rule.CdpPlatformContains, StringComparison.OrdinalIgnoreCase)) matches = false;
                 if (matches && !string.IsNullOrEmpty(rule.CdpCapability) && !cdpCapability.Contains(rule.CdpCapability, StringComparison.OrdinalIgnoreCase)) matches = false;
-                
+
                 if (matches && !string.IsNullOrEmpty(rule.InterfaceDescriptionContains))
                 {
                     bool descMatch = false;
-                    
-                    if (device.Interfaces.Any(i => i.Description.Contains(rule.InterfaceDescriptionContains, StringComparison.OrdinalIgnoreCase))) 
+
+                    if (device.Interfaces.Any(i => i.Description.Contains(rule.InterfaceDescriptionContains, StringComparison.OrdinalIgnoreCase)))
                         descMatch = true;
-                        
+
                     if (!descMatch && neighborMap.TryGetValue(hostname, out var uplinks))
                     {
                         foreach (var l in uplinks)
@@ -245,7 +251,7 @@ public class RuleEngine
                     }
                     if (!descMatch) matches = false;
                 }
-                
+
                 if (matches)
                 {
                     var lCount = linkCounts.GetValueOrDefault(hostname, 0);

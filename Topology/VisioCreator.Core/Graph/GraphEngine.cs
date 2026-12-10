@@ -1,10 +1,12 @@
-// NetHealth.Core/Topology/GraphEngine.cs
+// VisioCreator.Core/Graph/GraphEngine.cs
+// Synced with Network Health Reporter NetHealth.Core/Topology/GraphEngine.cs (2026-12-11).
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
-using System.Text.RegularExpressions;
+using System.Threading;
 using VisioCreator.Core.Models;
+
 namespace VisioCreator.Core.Graph;
 
 public class TopologyGraph
@@ -12,7 +14,7 @@ public class TopologyGraph
     public Dictionary<string, Device> Nodes { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<LogicalLink> Edges { get; } = new();
     public List<string> Warnings { get; } = new();
-
+    
     public void AddNode(Device device)
     {
         if (!string.IsNullOrWhiteSpace(device.Hostname))
@@ -25,179 +27,142 @@ public class TopologyGraph
     }
 }
 
-public partial class GraphEngine
+public class GraphEngine
 {
-    [GeneratedRegex(@"^(?:Port[-_ ]?channel|Po|PC)\s*(\d+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex PoIdRegex();
-
-    private sealed class PairLinkEntry
-    {
-        public required Link Link { get; init; }
-        public required string SrcKey { get; init; }
-        public required string DstKey { get; init; }
-        public required string SrcPortNorm { get; set; }
-        public required string DstPortNorm { get; set; }
-    }
-
     public TopologyGraph BuildGraph(IEnumerable<Device> devices, IEnumerable<Link> rawLinks) =>
         BuildGraph(devices, rawLinks, CancellationToken.None);
 
     public TopologyGraph BuildGraph(IEnumerable<Device> devices, IEnumerable<Link> rawLinks, CancellationToken token)
     {
         var graph = new TopologyGraph();
-        var normToHost = new Dictionary<string, string>(StringComparer.Ordinal);
-        var hostNorms = new List<(string Host, string Norm)>();
-        var knownHostKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        void RegisterGraphNode(Device device)
-        {
-            graph.AddNode(device);
-            if (!string.IsNullOrWhiteSpace(device.Hostname) && knownHostKeys.Add(device.Hostname))
-            {
-                var hNorm = NormalizeName(device.Hostname);
-                normToHost.TryAdd(hNorm, device.Hostname);
-                hostNorms.Add((device.Hostname, hNorm));
-            }
-        }
-
+        
         // Add nodes
         foreach (var d in devices)
         {
             token.ThrowIfCancellationRequested();
-            RegisterGraphNode(d);
+            if (!string.IsNullOrWhiteSpace(d.Hostname) && !HostKey.IsChassisMac(d.Hostname))
+                graph.AddNode(d);
         }
 
         // Dedupe links A->B and B->A
-        var linkPairs = new Dictionary<(string A, string B), List<PairLinkEntry>>();
-
+        var linkPairs = new Dictionary<(string A, string B), List<Link>>();
+        
         foreach (var link in rawLinks)
         {
             token.ThrowIfCancellationRequested();
-            if (string.IsNullOrWhiteSpace(link.Source) || string.IsNullOrWhiteSpace(link.Destination)) { graph.Warnings.Add("Link omitted: missing endpoint hostname."); continue; }
-            var srcNorm = ResolveNeighborName(link.Source, normToHost, hostNorms);
-            var dstNorm = ResolveNeighborName(link.Destination, normToHost, hostNorms);
+            if (string.IsNullOrWhiteSpace(link.Source) || string.IsNullOrWhiteSpace(link.Destination) ||
+                HostKey.IsChassisMac(link.Source) || HostKey.IsChassisMac(link.Destination))
+            {
+                graph.Warnings.Add("Link omitted: missing or chassis-ID endpoint hostname.");
+                continue;
+            }
+            var srcNorm = ResolveNeighborName(link.Source, graph.Nodes.Keys);
+            var dstNorm = ResolveNeighborName(link.Destination, graph.Nodes.Keys);
 
             // Invalid endpoints must not create phantom devices or reach dictionary indexing.
             if (string.IsNullOrWhiteSpace(srcNorm) || string.IsNullOrWhiteSpace(dstNorm) ||
                 srcNorm.Equals("N/A", StringComparison.OrdinalIgnoreCase) || dstNorm.Equals("N/A", StringComparison.OrdinalIgnoreCase) ||
-                HostKey.Same(srcNorm, dstNorm)) { graph.Warnings.Add($"Link omitted: invalid/self endpoints {link.Source} → {link.Destination}."); continue; }
+                HostKey.Same(srcNorm, dstNorm))
+            {
+                graph.Warnings.Add($"Link omitted: invalid/self endpoints {link.Source} → {link.Destination}.");
+                continue;
+            }
 
             // If the neighbor is unresolved, create an external node for it
             if (!graph.Nodes.ContainsKey(srcNorm) && !srcNorm.Equals("N/A", StringComparison.OrdinalIgnoreCase))
             {
                 var extNode = new Device { Hostname = srcNorm, Role = "External", IsExternal = true, Tier = 5 };
-                RegisterGraphNode(extNode);
+                graph.AddNode(extNode);
             }
             if (!graph.Nodes.ContainsKey(dstNorm) && !dstNorm.Equals("N/A", StringComparison.OrdinalIgnoreCase))
             {
                 var extNode = new Device { Hostname = dstNorm, Role = "External", IsExternal = true, Tier = 5 };
-                RegisterGraphNode(extNode);
+                graph.AddNode(extNode);
             }
+            
+            // Keep the two identities separate because underscores can appear in hostnames.
+            var sourceKey = HostKey.Of(srcNorm);
+            var destinationKey = HostKey.Of(dstNorm);
+            var pairId = string.CompareOrdinal(sourceKey, destinationKey) < 0
+                ? (sourceKey, destinationKey)
+                : (destinationKey, sourceKey);
 
-            // Normalize pair key
-            var srcUpper = srcNorm.ToUpperInvariant();
-            var dstUpper = dstNorm.ToUpperInvariant();
-            var pairId = string.CompareOrdinal(srcUpper, dstUpper) < 0
-                ? (srcUpper, dstUpper)
-                : (dstUpper, srcUpper);
-
-            if (!linkPairs.TryGetValue(pairId, out var pairEntries))
-                linkPairs[pairId] = pairEntries = new List<PairLinkEntry>();
-
-            var srcKey = HostKey.Of(srcNorm);
-            var dstKey = HostKey.Of(dstNorm);
-            var linkSrcPortNorm = PortKey.Normalize(link.SourceInterface);
-            var linkDstPortNorm = PortKey.Normalize(link.DestinationInterface);
+            if (!linkPairs.ContainsKey(pairId))
+                linkPairs[pairId] = new List<Link>();
 
             // Before adding, check if it's an exact physical duplicate (e.g. from both sides of CDP)
             bool isDuplicate = false;
-            bool? isPhoneLink = null;
-            foreach (var entry in pairEntries)
+            foreach (var existing in linkPairs[pairId])
             {
-                var existing = entry.Link;
-                bool sameDir = srcKey.Length > 0 && entry.SrcKey == srcKey && entry.DstKey == dstKey &&
-                               PortKey.SameNormalized(entry.SrcPortNorm, linkSrcPortNorm) &&
-                               PortKey.SameNormalized(entry.DstPortNorm, linkDstPortNorm);
-
-                bool revDir = !sameDir && srcKey.Length > 0 && entry.SrcKey == dstKey && entry.DstKey == srcKey &&
-                              PortKey.SameNormalized(entry.SrcPortNorm, linkDstPortNorm) &&
-                              PortKey.SameNormalized(entry.DstPortNorm, linkSrcPortNorm);
-
+                bool sameDir = HostKey.Same(existing.Source, srcNorm) && 
+                               PortKey.Same(existing.SourceInterface, link.SourceInterface) &&
+                               HostKey.Same(existing.Destination, dstNorm) &&
+                               PortKey.Same(existing.DestinationInterface, link.DestinationInterface);
+                               
+                bool revDir = HostKey.Same(existing.Source, dstNorm) && 
+                              PortKey.Same(existing.SourceInterface, link.DestinationInterface) &&
+                              HostKey.Same(existing.Destination, srcNorm) &&
+                              PortKey.Same(existing.DestinationInterface, link.SourceInterface);
+                              
                 if (sameDir || revDir)
                 {
                     isDuplicate = true;
                     // Prefer "Port 1" over "1"
-                    if (sameDir && existing.DestinationInterface == "1" && PortKey.SameNormalized(linkDstPortNorm, "Port 1"))
-                    {
+                    if (sameDir && existing.DestinationInterface == "1" && PortKey.Same(link.DestinationInterface, "Port 1"))
                         existing.DestinationInterface = "Port 1";
-                        entry.DstPortNorm = "Port 1";
-                    }
-                    else if (revDir && existing.SourceInterface == "1" && PortKey.SameNormalized(linkDstPortNorm, "Port 1"))
-                    {
+                    else if (revDir && existing.SourceInterface == "1" && PortKey.Same(link.DestinationInterface, "Port 1"))
                         existing.SourceInterface = "Port 1";
-                        entry.SrcPortNorm = "Port 1";
-                    }
                     break;
                 }
 
                 // IP Phone / leaf endpoint deduplication:
                 // If one of the endpoints is an IP phone, only a single physical link can exist from that switch port.
-                isPhoneLink ??= srcNorm.StartsWith("SEP", StringComparison.OrdinalIgnoreCase) ||
-                                dstNorm.StartsWith("SEP", StringComparison.OrdinalIgnoreCase) ||
-                                (graph.Nodes.TryGetValue(srcNorm, out var sn) && sn.IsPhoneDevice) ||
-                                (graph.Nodes.TryGetValue(dstNorm, out var dn) && dn.IsPhoneDevice);
-                if (isPhoneLink.Value)
+                bool sourceIsPhone = graph.Nodes[srcNorm].IsPhoneDevice;
+                bool destinationIsPhone = graph.Nodes[dstNorm].IsPhoneDevice;
+                if (sourceIsPhone != destinationIsPhone)
                 {
-                    bool sameSwitchPort = (srcKey.Length > 0 && entry.SrcKey == srcKey && PortKey.SameNormalized(entry.SrcPortNorm, linkSrcPortNorm)) ||
-                                          (dstKey.Length > 0 && entry.DstKey == dstKey && PortKey.SameNormalized(entry.DstPortNorm, linkDstPortNorm)) ||
-                                          (dstKey.Length > 0 && entry.SrcKey == dstKey && PortKey.SameNormalized(entry.SrcPortNorm, linkDstPortNorm)) ||
-                                          (srcKey.Length > 0 && entry.DstKey == srcKey && PortKey.SameNormalized(entry.DstPortNorm, linkSrcPortNorm));
-                    if (sameSwitchPort)
+                    var switchName = sourceIsPhone ? dstNorm : srcNorm;
+                    var switchPort = sourceIsPhone ? link.DestinationInterface : link.SourceInterface;
+                    bool existingStartsAtSwitch = HostKey.Same(existing.Source, switchName);
+                    var existingSwitchPort = existingStartsAtSwitch ? existing.SourceInterface : existing.DestinationInterface;
+                    if (!PortKey.Same(existingSwitchPort, switchPort)) continue;
+
+                    var phonePort = PortKey.Normalize(sourceIsPhone ? link.SourceInterface : link.DestinationInterface);
+                    var existingPhonePort = existingStartsAtSwitch ? existing.DestinationInterface : existing.SourceInterface;
+                    if (phonePort.Length > 0 && existingPhonePort.Length > 0 && !PortKey.Same(existingPhonePort, phonePort)) continue;
+                    if (existingPhonePort.Length == 0)
                     {
-                        isDuplicate = true;
-                        if (existing.DestinationInterface == "1" || PortKey.SameNormalized(linkDstPortNorm, "Port 1"))
-                        {
-                            existing.DestinationInterface = "Port 1";
-                            entry.DstPortNorm = "Port 1";
-                        }
-                        if (existing.SourceInterface == "1" || PortKey.SameNormalized(linkSrcPortNorm, "Port 1"))
-                        {
-                            existing.SourceInterface = "Port 1";
-                            entry.SrcPortNorm = "Port 1";
-                        }
-                        break;
+                        if (existingStartsAtSwitch) existing.DestinationInterface = phonePort;
+                        else existing.SourceInterface = phonePort;
                     }
+                    isDuplicate = true;
+                    break;
                 }
             }
-
+            
             if (!isDuplicate)
             {
-                // Assign correct names and normalized interfaces
-                link.Source = srcNorm;
-                link.Destination = dstNorm;
-                link.SourceInterface = linkSrcPortNorm;
-                link.DestinationInterface = linkDstPortNorm;
+                var wire = link with
+                {
+                    Source = srcNorm,
+                    Destination = dstNorm,
+                    SourceInterface = PortKey.Normalize(link.SourceInterface),
+                    DestinationInterface = PortKey.Normalize(link.DestinationInterface)
+                };
 
                 // Ensure IP Phone endpoint interface is canonical "Port 1"
-                if (dstNorm.StartsWith("SEP", StringComparison.OrdinalIgnoreCase) &&
-                    (link.DestinationInterface == "1" || link.DestinationInterface.StartsWith("P1", StringComparison.OrdinalIgnoreCase)))
+                if (dstNorm.StartsWith("SEP", StringComparison.OrdinalIgnoreCase) && 
+                    (wire.DestinationInterface == "1" || wire.DestinationInterface.StartsWith("P1", StringComparison.OrdinalIgnoreCase)))
                 {
-                    link.DestinationInterface = "Port 1";
+                    wire.DestinationInterface = "Port 1";
                 }
-                if (srcNorm.StartsWith("SEP", StringComparison.OrdinalIgnoreCase) &&
-                    (link.SourceInterface == "1" || link.SourceInterface.StartsWith("P1", StringComparison.OrdinalIgnoreCase)))
+                if (srcNorm.StartsWith("SEP", StringComparison.OrdinalIgnoreCase) && 
+                    (wire.SourceInterface == "1" || wire.SourceInterface.StartsWith("P1", StringComparison.OrdinalIgnoreCase)))
                 {
-                    link.SourceInterface = "Port 1";
+                    wire.SourceInterface = "Port 1";
                 }
 
-                pairEntries.Add(new PairLinkEntry
-                {
-                    Link = link,
-                    SrcKey = srcKey,
-                    DstKey = dstKey,
-                    SrcPortNorm = link.SourceInterface,
-                    DstPortNorm = link.DestinationInterface
-                });
+                linkPairs[pairId].Add(wire);
             }
         }
 
@@ -205,14 +170,21 @@ public partial class GraphEngine
         foreach (var kvp in linkPairs)
         {
             token.ThrowIfCancellationRequested();
-            var entries = kvp.Value;
-            var wires = entries.Select(e => e.Link).ToList();
-            var src = wires[0].Source;
-            var dst = wires[0].Destination;
-
+            var wires = kvp.Value;
+            var src = wires.First().Source;
+            var dst = wires.First().Destination;
+            // Logical edges have one direction. Orient every member before assigning ports to its ends.
+            for (int i = 1; i < wires.Count; i++)
+            {
+                var member = wires[i];
+                if (HostKey.Same(member.Source, dst))
+                    wires[i] = member with { Source = src, Destination = dst,
+                        SourceInterface = member.DestinationInterface, DestinationInterface = member.SourceInterface };
+            }
+            
             var srcDevice = graph.Nodes[src];
             var dstDevice = graph.Nodes[dst];
-
+            
             var logicalLinks = MergeIntoLogicalLinks(srcDevice, dstDevice, wires);
             foreach (var ll in logicalLinks)
             {
@@ -224,132 +196,142 @@ public partial class GraphEngine
 
         return graph;
     }
-
-    private string ResolveNeighborName(string name, Dictionary<string, string> normToHost, List<(string Host, string Norm)> hostNorms)
+    
+    private string ResolveNeighborName(string name, IEnumerable<string> knownHosts)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            return "Unknown";
-
+        if (string.IsNullOrWhiteSpace(name)) return "Unknown";
+        
         var nameNorm = NormalizeName(name);
-
-        // Exact match O(1)
-        if (normToHost.TryGetValue(nameNorm, out var exact))
-            return exact;
+        
+        // Exact match
+        var exact = knownHosts.FirstOrDefault(h => NormalizeName(h) == nameNorm);
+        if (exact != null) return exact;
 
         // Truncated match (CDP often truncates long hostnames to ~20 chars)
-        string? singleMatch = null;
-        int matchCount = 0;
-        foreach (var (host, hNorm) in hostNorms)
-        {
-            if (hNorm.StartsWith(nameNorm, StringComparison.OrdinalIgnoreCase) ||
-                nameNorm.StartsWith(hNorm, StringComparison.OrdinalIgnoreCase))
-            {
-                singleMatch = host;
-                if (++matchCount > 1)
-                    return name; // Ambiguous abbreviated names must remain unresolved
-            }
-        }
-
-        if (matchCount == 1 && singleMatch != null)
-            return singleMatch;
+        var candidates = knownHosts.Where(h => {
+            var hNorm = NormalizeName(h);
+            return hNorm.StartsWith(nameNorm, StringComparison.OrdinalIgnoreCase) || 
+                   nameNorm.StartsWith(hNorm, StringComparison.OrdinalIgnoreCase);
+        }).Take(2).ToList();
+        
+        if (candidates.Count == 1) return candidates[0];
 
         return name;
     }
 
     private string NormalizeName(string name)
     {
-        var lower = HostKey.Of(name).ToLowerInvariant();
-        if (lower.EndsWith(".jsw.in"))
-            lower = lower.Substring(0, lower.Length - 7);
-        if (lower.EndsWith(".corp.local"))
-            lower = lower.Substring(0, lower.Length - 11);
-        return lower.Replace("-", "_");
+        // Keep significant punctuation: SW-01 and SW_01 can be distinct devices.
+        // Share CDP serial/FQDN handling with the bridge and exporter.
+        return HostKey.Of(name);
     }
 
     private List<LogicalLink> MergeIntoLogicalLinks(Device srcDevice, Device dstDevice, List<Link> physicalWires)
     {
-        var wires = physicalWires.Select(wire =>
-        {
-            bool forward = HostKey.Same(wire.Source, srcDevice.Hostname);
-            var sourcePort = forward ? wire.SourceInterface : wire.DestinationInterface;
-            var destinationPort = forward ? wire.DestinationInterface : wire.SourceInterface;
-            return (Wire: wire, Source: FindChannel(srcDevice, sourcePort),
-                Destination: FindChannel(dstDevice, destinationPort));
-        });
-
-        // Only group wires that share endpoint-specific channel evidence. A typed
-        // port-channel link without an ID stays separate from other unknown links.
         var result = new List<LogicalLink>();
-        foreach (var group in wires.GroupBy(w => (PortKey.FormatChannel(w.Source.Id), PortKey.FormatChannel(w.Destination.Id))))
-        {
-            var (_, source, destination) = group.First();
-            var memberGroups = group.Key == ("", "")
-                ? group.Select(w => new[] { w.Wire }.ToList())
-                : new[] { group.Select(w => w.Wire).ToList() };
+        var bundledWires = new HashSet<Link>();
 
-            foreach (var members in memberGroups)
+        // Find Port-Channels
+        foreach (var po in srcDevice.PortChannels)
+        {
+            var matchingWires = physicalWires.Where(w => 
+                (HostKey.Same(w.Source, srcDevice.Hostname) && po.MemberPorts.Any(p => PortKey.Same(p, w.SourceInterface))) ||
+                (HostKey.Same(w.Destination, srcDevice.Hostname) && po.MemberPorts.Any(p => PortKey.Same(p, w.DestinationInterface)))
+            ).ToList();
+
+            if (matchingWires.Any())
+            {
+                var isFiber = matchingWires.Any(w => w.IsFiber);
+                var mediaType = matchingWires.FirstOrDefault(w => !string.IsNullOrEmpty(w.MediaType))?.MediaType;
+
+                var ll = new LogicalLink
+                {
+                    Source = srcDevice.Hostname,
+                    Destination = dstDevice.Hostname,
+                    SourcePortChannelId = po.Id,
+                    Mode = po.Mode,
+                    MemberLinks = matchingWires,
+                    IsFiber = isFiber,
+                    MediaType = mediaType
+                };
+                
+                // Try to find matching PO on dstDevice
+                var firstWire = matchingWires.First();
+                var dstPort = HostKey.Same(firstWire.Destination, dstDevice.Hostname) 
+                    ? firstWire.DestinationInterface 
+                    : firstWire.SourceInterface;
+
+                var dstPo = dstDevice.PortChannels.FirstOrDefault(p => p.MemberPorts.Any(mp => PortKey.Same(mp, dstPort)));
+                if (dstPo != null)
+                {
+                    ll.DestinationPortChannelId = dstPo.Id;
+                }
+
+                result.Add(ll);
+                foreach (var w in matchingWires) bundledWires.Add(w);
+            }
+        }
+        
+        // Check remaining wires for Port-Channels inferred from interface names or LinkType
+        var remainingWires = physicalWires.Where(w => !bundledWires.Contains(w)).ToList();
+        var poGroups = remainingWires
+            .GroupBy(w => (Source: ExtractPoId(w.SourceInterface), Destination: ExtractPoId(w.DestinationInterface)))
+            .ToList();
+
+        foreach (var grp in poGroups)
+        {
+            if (grp.Key.Source != null || grp.Key.Destination != null)
+            {
+                var wireList = grp.ToList();
+                result.Add(new LogicalLink
+                {
+                    Source = srcDevice.Hostname,
+                    Destination = dstDevice.Hostname,
+                    SourcePortChannelId = grp.Key.Source,
+                    DestinationPortChannelId = grp.Key.Destination,
+                    MemberLinks = wireList,
+                    IsFiber = wireList.Any(w => w.IsFiber),
+                    MediaType = wireList.FirstOrDefault(w => !string.IsNullOrEmpty(w.MediaType))?.MediaType
+                });
+                foreach (var w in wireList) bundledWires.Add(w);
+            }
+        }
+
+        // Remaining standalone links
+        foreach (var wire in physicalWires)
+        {
+            if (!bundledWires.Contains(wire))
             {
                 result.Add(new LogicalLink
                 {
                     Source = srcDevice.Hostname,
                     Destination = dstDevice.Hostname,
-                    SourcePortChannelId = source.Id,
-                    DestinationPortChannelId = destination.Id,
-                    Mode = source.Mode ?? destination.Mode,
-                    MemberLinks = members,
-                    IsFiber = members.Any(w => w.IsFiber),
-                    MediaType = members.FirstOrDefault(w => !string.IsNullOrEmpty(w.MediaType))?.MediaType
+                    MemberLinks = new List<Link> { wire },
+                    IsFiber = wire.IsFiber,
+                    MediaType = wire.MediaType
                 });
             }
         }
-        return result;
-    }
 
-    private static (string? Id, string? Mode) FindChannel(Device device, string port)
-    {
-        if (device.PortChannels.Count > 0)
-        {
-            var portNorm = PortKey.Normalize(port);
-            var configured = device.PortChannels.FirstOrDefault(channel =>
-                !string.IsNullOrWhiteSpace(channel.Id) && channel.MemberPorts.Any(member => PortKey.SameNormalized(PortKey.Normalize(member), portNorm)));
-            if (configured is not null)
-                return (configured.Id, configured.Mode);
-        }
-        return (ExtractPoId(port), null);
+        return result;
     }
 
     public static string? ExtractPoId(string? iface)
     {
         if (string.IsNullOrWhiteSpace(iface)) return null;
-        var match = PoIdRegex().Match(iface.Trim());
+        var match = System.Text.RegularExpressions.Regex.Match(iface, @"(?:Port-channel|Po)\s*(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         return match.Success ? match.Groups[1].Value : null;
     }
 
     private LinkType DetermineLinkType(Device a, Device b, LogicalLink link)
     {
-        if (a.Role == "AP" || b.Role == "AP" || a.Role == "Campus AP" || b.Role == "Campus AP" ||
-            a.Role == "Access Point" || b.Role == "Access Point" ||
-            a.IsApDevice || b.IsApDevice || a.IsAp || b.IsAp || a.StencilKey == "ap" || b.StencilKey == "ap")
-        {
-            link.IsFiber = false;
-            return LinkType.AP;
-        }
-        if (a.Role == "Printer" || b.Role == "Printer")
-        {
-            link.IsFiber = false;
-            return LinkType.Printer;
-        }
-        if (a.Role is "IP Phones" or "Phone" or "IP Phone" || b.Role is "IP Phones" or "Phone" or "IP Phone" || a.StencilKey == "ip_phone" || b.StencilKey == "ip_phone")
-        {
-            link.IsFiber = false;
-            return LinkType.Phone;
-        }
+        if (a.Role == "AP" || b.Role == "AP" || a.Role == "Campus AP" || b.Role == "Campus AP") { link.IsFiber = false; return LinkType.AP; }
+        if (a.Role == "Printer" || b.Role == "Printer") { link.IsFiber = false; return LinkType.Printer; }
+        if (a.Role is "IP Phones" or "Phone" or "IP Phone" || b.Role is "IP Phones" or "Phone" or "IP Phone" || a.StencilKey == "ip_phone" || b.StencilKey == "ip_phone") { link.IsFiber = false; return LinkType.Phone; }
         if (link.SourcePortChannelId != null || link.DestinationPortChannelId != null ||
-            link.MemberLinks.Any(w => w.LinkType == LinkType.PortChannel))
-            return LinkType.PortChannel;
-        if (a.Role == "Access" && b.Role == "External")
-            return LinkType.Access;
-
+            link.MemberLinks.Any(w => w.LinkType == LinkType.PortChannel)) return LinkType.PortChannel;
+        if (a.Role == "Access" && b.Role == "External") return LinkType.Access;
+        
         return LinkType.Uplink;
     }
 
@@ -366,7 +348,7 @@ public partial class GraphEngine
             connected.Add(edge.Source);
             connected.Add(edge.Destination);
         }
-
+        
         return graph.Nodes.Values.Where(d => !connected.Contains(d.Hostname));
     }
 }

@@ -197,6 +197,9 @@ public static partial class PortKey
         return n;
     }
 
+    public static bool IsPhysical(string? port) => Regex.IsMatch(Normalize(port),
+        @"^(?:GigabitEthernet|TenGigabitEthernet|TwentyFiveGigE|TwoGigabitEthernet|FortyGigabitEthernet|HundredGigE|FastEthernet|Ethernet)\d+(?:/\d+)*$", RegexOptions.IgnoreCase);
+
     public static string Of(string? port) => Normalize(port);
 
     /// <summary>

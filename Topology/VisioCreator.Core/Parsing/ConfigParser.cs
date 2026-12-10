@@ -423,7 +423,7 @@ public partial class ConfigParser
                 }
             }
 
-            // Extract hostname from CLI prompt (e.g. "SW1#", "JSW-AKZO-THANE-ACCESS-SW18#", "APACC3.E551.8FA0>")
+            // Extract the hostname from the CLI prompt.
             if (line.IndexOf('#') >= 0 || line.IndexOf('>') >= 0)
             {
                 var pMatch = CliPromptRegex().Match(line);
@@ -515,7 +515,7 @@ public partial class ConfigParser
                trimmed.StartsWith("Current configuration", StringComparison.OrdinalIgnoreCase) ||
                trimmed.StartsWith("! Last configuration change", StringComparison.OrdinalIgnoreCase) ||
                trimmed.StartsWith("version 1", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.StartsWith("hostname ", StringComparison.OrdinalIgnoreCase) ||
+               (trimmed.StartsWith("hostname ", StringComparison.OrdinalIgnoreCase) && !trimmed.Contains(':')) ||
                trimmed.StartsWith("service timestamps", StringComparison.OrdinalIgnoreCase) ||
                trimmed.StartsWith("service password", StringComparison.OrdinalIgnoreCase) ||
                trimmed.StartsWith("config system global", StringComparison.OrdinalIgnoreCase);
@@ -646,7 +646,7 @@ public partial class ConfigParser
 
             if (text.StartsWith("hostname ", StringComparison.OrdinalIgnoreCase))
             {
-                var cand = text.Substring(9).Trim(' ', '"', '\'', '\r', '\n', ';');
+                var cand = text.Substring(9).Trim(' ', '"', '\'', '\r', '\n', ';', ':');
                 if (IsValidCiscoDeviceId(cand))
                 {
                     backup.Hostname = cand;
@@ -724,7 +724,7 @@ public partial class ConfigParser
         if (string.IsNullOrWhiteSpace(deviceId)) return false;
         string d = deviceId.Trim();
         if (d.Length < 2 || d.Length > 64) return false;
-        if (d.EndsWith(':') || d.Contains('"') || d.Contains('\'') || d.Contains('=')) return false;
+        if (d.Contains(':') || d.Contains('"') || d.Contains('\'') || d.Contains('=')) return false;
         if (d.IndexOfAny(new[] { '*', '\\', '/', '^', '$', '?', '[', ']', '(', ')' }) >= 0) return false;
         if (int.TryParse(d, out _)) return false;
         if (InvalidHostKeywords.Contains(d)) return false;
@@ -1037,9 +1037,17 @@ public partial class ConfigParser
                     if (!pid.Equals("- not advertised", StringComparison.OrdinalIgnoreCase))
                         current.RemotePort = NormalizeInterfaceName(pid);
                 }
-                else if (text.StartsWith("System Description: "))
+                else if (text.StartsWith("System Description:", StringComparison.OrdinalIgnoreCase))
                 {
-                    var sdesc = text.Substring(20).Trim();
+                    var sdesc = text.Length > 19 ? text.Substring(19).Trim(' ', ':') : "";
+                    if (string.IsNullOrEmpty(sdesc) && i + 1 < section.Lines.Count)
+                    {
+                        var nextLine = section.Lines[i + 1].Text.Trim();
+                        if (!string.IsNullOrEmpty(nextLine) && !nextLine.Contains(':') && !nextLine.StartsWith("Time remaining", StringComparison.OrdinalIgnoreCase))
+                        {
+                            sdesc = nextLine;
+                        }
+                    }
                     if (!sdesc.Equals("- not advertised", StringComparison.OrdinalIgnoreCase))
                         current.Platform = sdesc;
                 }
@@ -1229,7 +1237,6 @@ public partial class ConfigParser
         }
 
         // Hostname represents end-user client PCs, laptops, desktops, or workstations:
-        // Examples: JSWCL-NGR-D0050, JSWSL-BAR-D0178, JSWSL-BAR-D0243, JSWSL-BAR-D0264, JSWCL-NAN-L0108, DESKTOP-7L19BN1, DELLJSW-0SE5JMI
         if (ClientHostSuffixRegex().IsMatch(trimmedHost) ||
             ClientHostFullRegex().IsMatch(trimmedHost))
         {
@@ -1333,14 +1340,14 @@ public partial class ConfigParser
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(neighbor.RemotePort) && !IsValidCiscoInterface(neighbor.RemotePort))
-        {
-            neighbor.RemotePort = string.Empty;
-        }
-
         if (IsClientEndpoint(neighbor.RemoteHostname, neighbor.RemotePort, neighbor.Platform, neighbor.Capabilities))
         {
             return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(neighbor.RemotePort) && !IsValidCiscoInterface(neighbor.RemotePort))
+        {
+            neighbor.RemotePort = string.Empty;
         }
 
         var existing = backup.Neighbors.FirstOrDefault(n =>

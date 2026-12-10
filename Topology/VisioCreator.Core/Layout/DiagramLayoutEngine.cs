@@ -1,22 +1,24 @@
 // VisioCreator.Core/Layout/DiagramLayoutEngine.cs
+// Synced with Network Health Reporter NetHealth.Core/Topology/DiagramLayoutEngine.cs (2026-12-11).
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+
 using System.Threading;
 using VisioCreator.Core.Models;
 
 namespace VisioCreator.Core.Layout;
 
-public sealed class DiagramOptions
+public sealed record DiagramOptions
 {
     public double NodeW { get; set; } = 2.4;
     public double NodeH { get; set; } = 1.35;
     public double LeafW { get; set; } = 1.8;
     public double LeafH { get; set; } = 1.15;
     public double HGap { get; set; } = 0.75;
-    public double TopGap { get; set; } = 1.65;         // gap between devices on the core row (room for 2 port labels)
-    public double TierGap { get; set; } = 2.55;        // vertical gap between rows (room for link lanes + port pills)
+    public double TopGap { get; set; } = 1.65;          // gap between devices on the core row (room for 2 port labels)
+    public double TierGap { get; set; } = 2.55;         // vertical gap between rows (room for link lanes)
     public double BandGap { get; set; } = 2.6;
     public double BlockGap { get; set; } = 0.9;
     public double Pad { get; set; } = 0.45;
@@ -69,16 +71,17 @@ public sealed class DiagramLink
 
     public string Id { get; }
     public string A { get; }
+    public bool IsPortChannel => !string.IsNullOrEmpty(PortChannelId) || Kind == "PortChannel";
+    public int? BundleIndex { get; init; }
+    public Link? SourceWire { get; init; }
+    public string AChannelLabel { get; init; } = "";
+    public string BChannelLabel { get; init; } = "";
     public string B { get; }
     public string APort { get; }
     public string BPort { get; }
     /// Uplink, PortChannel, AP, Printer, Access (drives colour and line style)
     public string Kind { get; }
     public string? PortChannelId { get; }
-    public int? BundleIndex { get; init; }
-    public Link? SourceWire { get; init; }
-    public string AChannelLabel { get; init; } = "";
-    public string BChannelLabel { get; init; } = "";
     public bool IsFiber { get; set; }
     public string? MediaType { get; set; }
 
@@ -123,6 +126,9 @@ public sealed class DiagramHighlight
 
 public sealed class DiagramLayout
 {
+    internal DiagramOptions RoutingOptions { get; set; } = new();
+    public bool ShowPortChannels { get; set; } = true;
+    public bool ShowPortLabels { get; set; } = true;
     public double LabelWidth { get; internal set; } = 0.8;
     public double LabelHeight { get; internal set; } = 0.17;
     public Dictionary<string, DiagramNode> Nodes { get; internal set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -130,25 +136,33 @@ public sealed class DiagramLayout
     public List<DiagramContainer> Containers { get; internal set; } = new();
     public List<DiagramHighlight> Highlights { get; internal set; } = new();
     public List<DiagramLink> SkippedLinks { get; } = new();
-
-    public DiagramLayout CreateSnapshot(IEnumerable<DiagramLink>? links = null)
+    public DiagramLayout CreateSnapshot(IEnumerable<DiagramLink>? links = null, bool includePortLabels = true)
     {
-        var copy = new DiagramLayout { Width = Width, Height = Height, LabelWidth = LabelWidth, LabelHeight = LabelHeight };
+        var copy = new DiagramLayout
+        {
+            Width = Width, Height = Height, LabelWidth = LabelWidth, LabelHeight = LabelHeight,
+            RoutingOptions = RoutingOptions with { }, ShowPortChannels = ShowPortChannels, ShowPortLabels = ShowPortLabels
+        };
         foreach (var n in Nodes.Values)
             copy.Nodes[n.Id] = new DiagramNode(n.Id, n.Role, n.Location) { Parent = n.Parent, X = n.X, Y = n.Y, W = n.W, H = n.H };
         foreach (var l in links ?? Links)
-            copy.Links.Add(new DiagramLink(l.Id, l.A, l.B, l.APort, l.BPort, l.Kind, l.PortChannelId, l.IsFiber, l.MediaType)
+            copy.Links.Add(new DiagramLink(l.Id, l.A, l.B, includePortLabels ? l.APort : "", includePortLabels ? l.BPort : "",
+                l.Kind, l.PortChannelId, l.IsFiber, l.MediaType)
             {
                 Points = new List<RoutePoint>(l.Points), ALabel = l.ALabel, BLabel = l.BLabel, ASide = l.ASide, BSide = l.BSide,
-                BundleIndex = l.BundleIndex, SourceWire = l.SourceWire,
+                BundleIndex = l.BundleIndex, SourceWire = l.SourceWire is { } wire ? wire with { } : null,
                 AChannelLabel = l.AChannelLabel, BChannelLabel = l.BChannelLabel
             });
         copy.Containers = Containers.Select(c => new DiagramContainer(c.Name, c.X, c.Y, c.W, c.H, c.CaptionH)).ToList();
-        copy.Highlights = Highlights.Select(h => new DiagramHighlight
-        {
-            X = h.X, Y = h.Y, W = h.W, H = h.H, Text = h.Text, MemberLinkIds = h.MemberLinkIds.ToArray()
-        }).ToList();
+        copy.Highlights = Highlights.Select(h => new DiagramHighlight { X = h.X, Y = h.Y, W = h.W, H = h.H, Text = h.Text, MemberLinkIds = h.MemberLinkIds.ToArray() }).ToList();
         return copy;
+    }
+
+    public DiagramLayout CreateExportSnapshot()
+    {
+        var snapshot = CreateSnapshot(Links.Where(l => ShowPortChannels || !l.IsPortChannel), ShowPortLabels);
+        if (!ShowPortChannels) snapshot.Highlights.Clear();
+        return snapshot;
     }
 
     public double Width { get; set; }
@@ -222,17 +236,16 @@ public static partial class DiagramLayoutEngine
     public static DiagramLayout Build(IEnumerable<DiagramNode> nodeList, IEnumerable<DiagramLink> linkList, DiagramOptions? options, CancellationToken token)
     {
         var o = options ?? new DiagramOptions();
-        var layout = new DiagramLayout { LabelWidth = o.LabelW, LabelHeight = o.LabelH };
+        var layout = new DiagramLayout { LabelWidth = o.LabelW, LabelHeight = o.LabelH, RoutingOptions = o with { } };
 
         var nodes = new Dictionary<string, DiagramNode>(StringComparer.OrdinalIgnoreCase);
         foreach (var n in nodeList) nodes[n.Id] = n;
         if (nodes.Count == 0) return layout;
 
-        token.ThrowIfCancellationRequested();
         var links = new List<DiagramLink>();
         foreach (var l in linkList)
         {
-            if (l.A == l.B || !nodes.ContainsKey(l.A) || !nodes.ContainsKey(l.B)) 
+            if (StringComparer.OrdinalIgnoreCase.Equals(l.A, l.B) || !nodes.ContainsKey(l.A) || !nodes.ContainsKey(l.B))
             { 
                 layout.SkippedLinks.Add(l); 
                 continue; 
@@ -255,7 +268,8 @@ public static partial class DiagramLayoutEngine
 
     public static void Reroute(DiagramLayout layout, DiagramOptions? options, CancellationToken token)
     {
-        var o = options ?? new DiagramOptions();
+        if (options != null) layout.RoutingOptions = options with { };
+        var o = layout.RoutingOptions;
         layout.LabelWidth = o.LabelW;
         layout.LabelHeight = o.LabelH;
         layout.Highlights = RouteLinks(layout.Nodes, layout.Links, o, token);
@@ -336,8 +350,7 @@ public static partial class DiagramLayoutEngine
             double baseW = IsLeaf(n.Role) ? o.LeafW : o.NodeW;
             double baseH = IsLeaf(n.Role) ? o.LeafH : o.NodeH;
             double need = Math.Max(topCount.GetValueOrDefault(n.Id), botCount.GetValueOrDefault(n.Id)) * o.SlotPitch + 2 * o.SlotMargin;
-            double textNeed = (n.Id.Length * 0.095) + 0.6;
-            n.W = Math.Max(baseW, Math.Max(need, textNeed));
+            n.W = Math.Max(baseW, need);
             n.H = baseH;
             n.Parent = null;
         }
@@ -1680,12 +1693,12 @@ public static partial class DiagramLayoutEngine
                         : Math.Max(a.Y, b.Y) + zone + step;
                 }
 
-                if (Math.Abs(a.X - b.X) < 0.02) { pts.Add(new(a.X, a.Y)); pts.Add(new(b.X, b.Y)); }
+                if (Math.Abs(a.X - b.X) < 0.0001) { pts.Add(new(a.X, a.Y)); pts.Add(new(b.X, b.Y)); }
                 else { pts.Add(new(a.X, a.Y)); pts.Add(new(a.X, yc)); pts.Add(new(b.X, yc)); pts.Add(new(b.X, b.Y)); }
             }
             else if (sa is "left" or "right" && sb is "left" or "right")
             {
-                if (Math.Abs(a.Y - b.Y) < 0.02) { pts.Add(new(a.X, a.Y)); pts.Add(new(b.X, b.Y)); }
+                if (Math.Abs(a.Y - b.Y) < 0.0001) { pts.Add(new(a.X, a.Y)); pts.Add(new(b.X, b.Y)); }
                 else if (sa == sb)
                 {
                     double step = Math.Max(o.ChannelStepMin, 0.12);
