@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using FluentAvalonia.UI.Controls;
 
 namespace SwitchHandover.Desktop;
 
@@ -11,52 +12,42 @@ public partial class MainWindow : Window
 {
     readonly MainViewModel _model = new();
 
+    bool _isSyncingNavigation;
+
     public MainWindow()
     {
         InitializeComponent();
         DataContext = _model;
 
         UpdateTitleBarMetrics();
-        ConfigureResponsiveLayout();
 
         Closing += (_, _) => _model.CancelCommand.Execute(null);
 
+        // High-DPI auto detection & scaling subscription
         ScalingChanged += (_, _) => _model.SetDetectedRenderScaling(RenderScaling);
         Loaded += (_, _) => _model.SetDetectedRenderScaling(RenderScaling);
 
+        RootNavigation.SelectionChanged += OnNavigationSelectionChanged;
+        _model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.CurrentPage)) SyncNavigationSelection();
+            else if (e.PropertyName == nameof(MainViewModel.Zoom)) UpdateResponsiveLayout();
+        };
+        SyncNavigationSelection();
+
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape)
+            if (e.Key == Key.Escape && _model.IsAlertOverlayOpen)
             {
-                if (_model.IsAlertOverlayOpen)
-                {
-                    _model.IsAlertOverlayOpen = false;
-                    e.Handled = true;
-                    return;
-                }
-                if (_model.IsCommandsOverlayOpen)
-                {
-                    _model.IsCommandsOverlayOpen = false;
-                    e.Handled = true;
-                    return;
-                }
-                if (_model.IsAboutOverlayOpen)
-                {
-                    _model.IsAboutOverlayOpen = false;
-                    e.Handled = true;
-                    return;
-                }
-                if (_model.IsLiveSshOverlayOpen && !_model.IsBusy)
-                {
-                    _model.IsLiveSshOverlayOpen = false;
-                    e.Handled = true;
-                    return;
-                }
+                _model.IsAlertOverlayOpen = false;
+                e.Handled = true;
+                return;
             }
+            // Keyboard zoom shortcuts (Ctrl +, Ctrl -, Ctrl 0)
             if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
             if (e.Key is Key.OemPlus or Key.Add) { _model.ZoomInCommand.Execute(null); e.Handled = true; }
-            if (e.Key is Key.OemMinus or Key.Subtract) { _model.ZoomOutCommand.Execute(null); e.Handled = true; }
-            if (e.Key is Key.D0 or Key.NumPad0) { _model.ResetZoomCommand.Execute(null); e.Handled = true; }
+            else if (e.Key is Key.OemMinus or Key.Subtract) { _model.ZoomOutCommand.Execute(null); e.Handled = true; }
+            else if (e.Key is Key.D0 or Key.NumPad0) { _model.ResetZoomCommand.Execute(null); e.Handled = true; }
         };
 
         AddHandler(DragDrop.DragOverEvent, (_, e) =>
@@ -68,81 +59,155 @@ public partial class MainWindow : Window
             if (e.Data.GetFiles() is { } items)
             {
                 _model.AddInputPaths(items.Select(i => i.TryGetLocalPath()));
+                _model.CurrentPage = "Workspace";
             }
         });
+    }
+
+    internal MainViewModel Model => _model;
+
+    public void DisposeVault() => _model.DisposeVault();
+
+    private void OnNavigationSelectionChanged(object? sender, NavigationViewSelectionChangedEventArgs e)
+    {
+        if (_isSyncingNavigation) return;
+        if (e.SelectedItem is NavigationViewItem { Tag: string tag })
+            _model.NavigateCommand.Execute(tag);
+    }
+
+    private void SyncNavigationSelection()
+    {
+        _isSyncingNavigation = true;
+        try
+        {
+            foreach (var item in RootNavigation.MenuItems.Concat(RootNavigation.FooterMenuItems))
+            {
+                if (item is NavigationViewItem { Tag: string tag } navItem && tag == _model.CurrentPage)
+                {
+                    if (!ReferenceEquals(RootNavigation.SelectedItem, navItem))
+                        RootNavigation.SelectedItem = navItem;
+                    return;
+                }
+            }
+        }
+        finally
+        {
+            _isSyncingNavigation = false;
+        }
     }
 
     private void UpdateTitleBarMetrics()
     {
         if (OperatingSystem.IsWindows())
         {
-            TitleBarLeadingContent.Margin = new Thickness(14, 0, 0, 0);
-            TitleBarTrailingContent.Margin = new Thickness(0, 0, 142, 0);
+            // Reserve the Windows caption buttons and an additional gap before the app controls.
+            TitleBarLeadingContent.Margin = new Thickness(14, 0, 12, 0);
+            TitleBarTrailingContent.Margin = new Thickness(0, 0, 154, 0);
         }
         else if (OperatingSystem.IsMacOS())
         {
-            TitleBarLeadingContent.Margin = new Thickness(78, 0, 0, 0);
+            // macOS traffic lights sit on the top-left (0..72px).
+            TitleBarLeadingContent.Margin = new Thickness(78, 0, 12, 0);
             TitleBarTrailingContent.Margin = new Thickness(0, 0, 14, 0);
         }
         else
         {
-            TitleBarLeadingContent.Margin = new Thickness(14, 0, 0, 0);
+            TitleBarLeadingContent.Margin = new Thickness(14, 0, 12, 0);
             TitleBarTrailingContent.Margin = new Thickness(0, 0, 14, 0);
         }
     }
 
-    private void ConfigureResponsiveLayout()
+    protected override void OnOpened(EventArgs e)
     {
-        SizeChanged += (_, _) => UpdateHeaderLayout();
-        Opened += (_, _) =>
+        base.OnOpened(e);
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen != null && WindowState == WindowState.Normal)
         {
-            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
-            if (screen != null && WindowState == WindowState.Normal)
-            {
-                var area = screen.WorkingArea;
-                double scale = RenderScaling;
-                double availableWidth = Math.Max(1, area.Width / scale - 16);
-                double availableHeight = Math.Max(1, area.Height / scale - 16);
-                MinWidth = Math.Min(920, availableWidth);
-                MinHeight = Math.Min(620, availableHeight);
-                Width = Math.Min(Width, availableWidth);
-                Height = Math.Min(Height, availableHeight);
-            }
-            UpdateHeaderLayout();
-        };
-        UpdateHeaderLayout();
+            var size = FitStartupSize(new Size(screen.WorkingArea.Width, screen.WorkingArea.Height), screen.Scaling);
+            MinWidth = Math.Min(640, size.Width);
+            MinHeight = Math.Min(420, size.Height);
+            Width = Math.Min(Width, size.Width);
+            Height = Math.Min(Height, size.Height);
+            Position = new PixelPoint(screen.WorkingArea.X + Math.Max(0, (screen.WorkingArea.Width - (int)(Width * screen.Scaling)) / 2),
+                screen.WorkingArea.Y + Math.Max(0, (screen.WorkingArea.Height - (int)(Height * screen.Scaling)) / 2));
+        }
+        UpdateResponsiveLayout();
+        _model.StartBackgroundUpdateCheck();
     }
 
-    private void UpdateHeaderLayout()
+    /// <summary>Clamps the startup window to the working area (in DIPs) so it never opens larger than the screen.</summary>
+    public static Size FitStartupSize(Size workingAreaPixels, double scaling)
     {
-        DeveloperTag.IsVisible = Bounds.Width >= 960;
-        ThemeButtonLabel.IsVisible = Bounds.Width >= 780;
+        double density = double.IsFinite(scaling) && scaling > 0 ? scaling : 1;
+        return new Size(Math.Min(1420, Math.Max(1, workingAreaPixels.Width / density - 32)),
+            Math.Min(880, Math.Max(1, workingAreaPixels.Height / density - 32)));
     }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (RootNavigation != null) UpdateResponsiveLayout();
+    }
+
+    private void UpdateResponsiveLayout()
+    {
+        double width = ClientSize.Width > 0 ? ClientSize.Width : Width;
+        DeveloperBadge.IsVisible = width >= 1050;
+        ThemeToggleLabel.IsVisible = width >= 850;
+        double scale = _model.Zoom > 0 ? _model.Zoom : 1;
+        double contentWidth = width / scale;
+        RootNavigation.PaneDisplayMode = contentWidth < 900 ? NavigationViewPaneDisplayMode.LeftMinimal : NavigationViewPaneDisplayMode.LeftCompact;
+        if (contentWidth < 1120) RootNavigation.IsPaneOpen = false;
+    }
+
+    private static bool IsTitleBarButton(object? source) =>
+        source is Avalonia.Visual visual && visual.GetSelfAndVisualAncestors().Any(c => c is Button);
 
     private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.Pointer.IsPrimary ||
-            e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
-            WindowState is not (WindowState.Normal or WindowState.Maximized) ||
-            e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) != null)
+        if (IsTitleBarButton(e.Source)) return;
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.ClickCount == 1)
+            BeginMoveDrag(e);
+    }
+
+    private void OnTitleBarDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (IsTitleBarButton(e.Source))
         {
+            e.Handled = true;
             return;
         }
-
-        e.Handled = true;
-        if (e.ClickCount == 2 && CanResize)
+        if (CanResize)
             WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-        else
-            BeginMoveDrag(e);
     }
 
     private void OnOverlayBackdropPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (_model.IsAlertOverlayOpen) { _model.IsAlertOverlayOpen = false; return; }
-        if (_model.IsCommandsOverlayOpen) _model.IsCommandsOverlayOpen = false;
-        if (_model.IsAboutOverlayOpen) _model.IsAboutOverlayOpen = false;
-        if (!_model.IsBusy) _model.IsLiveSshOverlayOpen = false;
+        if (_model.IsAlertOverlayOpen) _model.IsAlertOverlayOpen = false;
     }
+
+    private void OnVaultUnlockKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && _model.UnlockVaultCommand.CanExecute(null))
+        {
+            _model.UnlockVaultCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    async void ResetVaultClick(object? s, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Erase & Reset Credential Vault?",
+            Content = "This permanently deletes all saved encrypted credential presets on this machine and cannot be undone.",
+            PrimaryButtonText = "Erase & Reset",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync(this) == ContentDialogResult.Primary)
+            await _model.ResetVaultCommand.ExecuteAsync(null);
+    });
 
     async Task Guard(Func<Task> task)
     {

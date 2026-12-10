@@ -22,15 +22,16 @@ public static class TestAppBuilder
 public class SmokeTests
 {
     [AvaloniaFact]
-    public void Window_loads_in_system_light_and_dark_themes_with_system_default()
+    public void Window_loads_in_system_light_and_dark_themes_with_dark_default()
     {
         var window = new MainWindow();
         try
         {
             window.Show();
             var model = Assert.IsType<MainViewModel>(window.DataContext);
-            Assert.Equal(0, model.CurrentThemeIndex);
-            Assert.Equal(ThemeVariant.Default, Application.Current!.RequestedThemeVariant);
+            Assert.Equal(1, model.CurrentThemeIndex);
+            Assert.Equal(ThemeVariant.Dark, Application.Current!.RequestedThemeVariant);
+            Assert.Equal("Dark Mode", model.ThemeButtonText);
 
             foreach (var theme in new[] { ThemeVariant.Default, ThemeVariant.Light, ThemeVariant.Dark })
             {
@@ -45,15 +46,19 @@ public class SmokeTests
 
             Assert.Equal("Neighbor Ports", model.CsvKinds[0].Label);
             Assert.Contains("show cdp neighbors detail", model.SwitchCommandsText);
-            Assert.Equal("https://github.com/LazyAutomatar/switch-handover-generator", model.RepositoryUrl);
+            Assert.Equal("https://github.com/LazyAutomatar/Switch-Handover-Generator", model.RepositoryUrl);
 
-            model.OpenCommandsOverlayCommand.Execute(null);
-            Assert.True(model.IsCommandsOverlayOpen);
-            model.OpenAboutOverlayCommand.Execute(null);
-            Assert.False(model.IsCommandsOverlayOpen);
-            Assert.True(model.IsAboutOverlayOpen);
-            model.CloseAboutOverlayCommand.Execute(null);
-            Assert.False(model.IsAboutOverlayOpen);
+            Assert.True(model.IsWorkspacePage);
+            model.NavigateCommand.Execute("Commands");
+            Assert.True(model.IsCommandsPage);
+            model.NavigateCommand.Execute("About");
+            Assert.False(model.IsCommandsPage);
+            Assert.True(model.IsAboutPage);
+            var nav = window.FindControl<FluentAvalonia.UI.Controls.NavigationView>("RootNavigation");
+            Assert.NotNull(nav);
+            Assert.Equal("About", (nav!.SelectedItem as FluentAvalonia.UI.Controls.NavigationViewItem)?.Tag);
+            model.NavigateCommand.Execute("Workspace");
+            Assert.True(model.IsWorkspacePage);
         }
         finally { window.Close(); }
     }
@@ -117,5 +122,199 @@ public class SmokeTests
             window.Close();
             if (File.Exists(drawIoPath)) File.Delete(drawIoPath);
         }
+    }
+
+    [Fact]
+    public void UpdateService_validates_official_repo_semver_and_sha256()
+    {
+        Assert.Equal("LazyAutomatar/Switch-Handover-Generator", UpdateService.GitHubRepo);
+        Assert.True(UpdateService.CompareVersions("2.1.0", "2.1.0-beta.1") > 0);
+        Assert.True(UpdateService.CompareVersions("2.1.0-beta.2", "2.1.0-beta.1") > 0);
+        Assert.Equal(0, UpdateService.CompareVersions("2.0.0+abc123", "2.0.0"));
+
+        var validSha = new string('a', 64);
+
+        var httpBlocked = UpdateService.EvaluateManifest(new UpdateManifestDto
+        {
+            Version = "2.1.0",
+            DownloadUrl = "http://github.com/LazyAutomatar/Switch-Handover-Generator/releases/download/v2.1.0/Setup.exe",
+            Sha256 = validSha
+        }, "2.0.0", enforceOfficialSource: true);
+        Assert.False(httpBlocked.IsUpdateAvailable);
+        Assert.NotNull(httpBlocked.ErrorMessage);
+
+        var thirdPartyBlocked = UpdateService.EvaluateManifest(new UpdateManifestDto
+        {
+            Version = "2.1.0",
+            DownloadUrl = "https://github.com/OtherUser/Switch-Handover-Generator/releases/download/v2.1.0/Setup.exe",
+            Sha256 = validSha
+        }, "2.0.0", enforceOfficialSource: true);
+        Assert.False(thirdPartyBlocked.IsUpdateAvailable);
+        Assert.NotNull(thirdPartyBlocked.ErrorMessage);
+
+        var missingSha = UpdateService.EvaluateManifest(new UpdateManifestDto
+        {
+            Version = "2.1.0",
+            DownloadUrl = "https://github.com/LazyAutomatar/Switch-Handover-Generator/releases/download/v2.1.0/Setup.exe",
+            Sha256 = "short"
+        }, "2.0.0", enforceOfficialSource: true);
+        Assert.False(missingSha.IsUpdateAvailable);
+        Assert.NotNull(missingSha.ErrorMessage);
+
+        var valid = UpdateService.EvaluateManifest(new UpdateManifestDto
+        {
+            Version = "2.1.0",
+            Title = "v2.1.0",
+            ReleaseNotes = "- Parity verified",
+            DownloadUrl = "https://github.com/LazyAutomatar/Switch-Handover-Generator/releases/download/v2.1.0/SwitchHandoverGenerator_Setup_v2.1.0.exe",
+            Sha256 = validSha,
+            FileSizeBytes = 1024
+        }, "2.0.0", enforceOfficialSource: true);
+        Assert.True(valid.IsUpdateAvailable);
+        Assert.True(valid.FromOfficialSource);
+        Assert.Null(valid.ErrorMessage);
+    }
+
+    [AvaloniaFact]
+    public async Task Halvonia_settings_about_and_auto_update_pill_work_together()
+    {
+        var validSha = new string('b', 64);
+        var fakeUpdater = new FakeUpdateService(new UpdateInfo
+        {
+            CurrentVersion = "2.1.0",
+            LatestVersion = "9.9.0",
+            IsUpdateAvailable = true,
+            Title = "v9.9.0",
+            ReleaseNotes = "Updated topology & UI parity",
+            DownloadUrl = "https://github.com/LazyAutomatar/Switch-Handover-Generator/releases/download/v9.9.0/SwitchHandoverGenerator_Setup_v9.9.0.exe",
+            Sha256 = validSha,
+            FromOfficialSource = true
+        });
+
+        var model = new MainViewModel(fakeUpdater);
+        try
+        {
+            Assert.Equal("https://buymeacoffee.com/yashn0303", AboutViewModel.BuyMeACoffeeUrl);
+            Assert.NotEmpty(model.About.ChangelogHistory);
+
+            model.NavigateCommand.Execute("Settings");
+            Assert.True(model.IsSettingsPage);
+            model.Settings.SelectedThemeIndex = 2; // Light
+            Assert.Equal(2, model.CurrentThemeIndex);
+            Assert.Equal(ThemeVariant.Light, Application.Current!.RequestedThemeVariant);
+            model.Settings.SelectedUiScaleIndex = 5; // 100%
+            Assert.Equal(1.0, model.Zoom, 3);
+            model.NavigateCommand.Execute("Workspace");
+            Assert.False(model.IsSettingsPage);
+
+            await model.RunStartupUpdateCheckAsync(0);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(model.IsUpdateAvailable);
+            Assert.Contains("9.9.0", model.AvailableUpdateText);
+            Assert.True(model.About.IsUpdateAvailable);
+
+            model.PromptUpdateCommand.Execute(null);
+            Assert.True(model.IsAboutPage);
+            Assert.True(model.About.IsReviewingUpdate);
+            Assert.Contains(model.About.ChangelogHistory, c => c.VersionTag == "v9.9.0" && c.ReleaseDate == "Incoming release");
+        }
+        finally
+        {
+            model.DisposeVault();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Capture_halvonia_screenshots_when_requested()
+    {
+        var outDir = Environment.GetEnvironmentVariable("SHG_CAPTURE_SCREENSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(outDir))
+            return;
+
+        Directory.CreateDirectory(outDir);
+        var window = new MainWindow { Width = 1440, Height = 900 };
+        try
+        {
+            window.Show();
+            var model = Assert.IsType<MainViewModel>(window.DataContext);
+            model.Site = "HQ-Campus";
+            model.ManagementVlan = "99";
+            model.CaptureDirectory = @"C:\Captures\HQ-Campus";
+            model.InputPaths = string.Join(Environment.NewLine,
+                Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Fixtures", "demo"), "*.txt"));
+            await model.AnalyzeAsync();
+            model.Seed = "10.20.0.1" + Environment.NewLine + "10.20.0.0/29";
+
+            void SaveFrame(string fileName)
+            {
+                // README screenshots never show an update pill.
+                model.IsUpdateAvailable = false;
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(60);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                using var frame = window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                frame!.Save(Path.Combine(outDir, fileName));
+            }
+
+            foreach (var (page, name) in new[] { ("Workspace", "workspace"), ("Live", "live-ssh"), ("Settings", "settings"), ("About", "about") })
+            {
+                model.NavigateCommand.Execute(page);
+                model.SetTheme(1);
+                SaveFrame($"{name}-dark.png");
+                model.SetTheme(2);
+                SaveFrame($"{name}-light.png");
+            }
+            model.SetTheme(1);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public void FitStartupSize_clamps_to_working_area_and_caps_default()
+    {
+        var small = MainWindow.FitStartupSize(new Size(1366 * 1.5, 768 * 1.5), 1.5);
+        Assert.Equal(1334, small.Width, 3);
+        Assert.Equal(736, small.Height, 3);
+        var large = MainWindow.FitStartupSize(new Size(3840, 2160), 1.0);
+        Assert.Equal(1420, large.Width, 3);
+        Assert.Equal(880, large.Height, 3);
+        var invalid = MainWindow.FitStartupSize(new Size(1920, 1080), double.NaN);
+        Assert.Equal(1420, invalid.Width, 3);
+    }
+
+    [AvaloniaFact]
+    public void Title_bar_quick_toggle_flips_between_dark_and_light()
+    {
+        var model = new MainViewModel();
+        try
+        {
+            model.SetTheme(1);
+            model.ToggleThemeCommand.Execute(null);
+            Assert.Equal(2, model.CurrentThemeIndex);
+            Assert.Equal("Light Mode", model.ThemeButtonText);
+            model.ToggleThemeCommand.Execute(null);
+            Assert.Equal(1, model.CurrentThemeIndex);
+            model.SetUiScale(7);
+            Assert.Equal(1.25, model.Zoom, 3);
+            model.ZoomInCommand.Execute(null);
+            Assert.Equal(1.30, model.Zoom, 3);
+            model.ZoomInCommand.Execute(null);
+            Assert.Equal(1.30, model.Zoom, 3);
+        }
+        finally { model.DisposeVault(); }
+    }
+
+    private sealed class FakeUpdateService(UpdateInfo result) : IUpdateService
+    {
+        public bool SupportsInstallation => true;
+        public Task<UpdateInfo> CheckForUpdatesAsync(string? customManifestUrlOrPath = null, CancellationToken ct = default) => Task.FromResult(result);
+        public Task<string> DownloadUpdateAsync(UpdateInfo info, IProgress<double>? progress = null, CancellationToken ct = default) => Task.FromResult(string.Empty);
+        public void LaunchInstallerAndExit(string installerPath) { }
     }
 }

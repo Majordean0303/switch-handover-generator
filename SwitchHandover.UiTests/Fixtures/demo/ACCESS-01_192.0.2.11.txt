@@ -1,0 +1,137 @@
+Device IP: 192.0.2.11
+Device Type: Switch
+Protocol: SSH
+==============================
+Command: show version
+==============================
+Cisco IOS XE Software, Version 17.9.5
+Model Number : C9300-48P
+System Serial Number : FXS2201A0AA
+ACCESS-01 uptime is 12 weeks, 3 days
+Base Ethernet MAC Address : 00:a1:b2:c3:d5:10
+==============================
+Command: show inventory
+==============================
+NAME: "Chassis", DESCR: "Cisco Catalyst Switch"
+PID: C9300-48P , VID: V01 , SN: FXS2201A0AA
+NAME: "Te1/1/1", DESCR: "10GBASE-LR SFP+"
+PID: SFP-10G-LR , VID: V02 , SN: OPT1001
+==============================
+Command: show environment
+==============================
+PS1 OK
+PS2 OK
+==============================
+Command: show vlan brief
+==============================
+VLAN Name Status Ports
+1 default active
+10 USERS active
+20 VOICE active
+30 WIRELESS active
+99 MGMT active
+==============================
+Command: show interfaces status
+==============================
+Port Name Status Vlan Duplex Speed Type
+Gi1/0/1 User-01 connected 10 a-full a-1000 10/100/1000BaseTX
+Gi1/0/2 User-02 connected 10 a-full a-1000 10/100/1000BaseTX
+Gi1/0/3 User-03 notconnect 10 a-full a-1000 10/100/1000BaseTX
+Gi1/0/4 User-04 connected 10 a-full a-1000 10/100/1000BaseTX
+Gi1/0/5 User-05 connected 10 a-full a-1000 10/100/1000BaseTX
+Gi1/0/6 User-06 notconnect 10 a-full a-1000 10/100/1000BaseTX
+Gi1/0/7 User-07 connected 10 a-full a-1000 10/100/1000BaseTX
+Gi1/0/8 User-08 connected 10 a-full a-1000 10/100/1000BaseTX
+Gi1/0/9 User-09 notconnect 20 a-full a-1000 10/100/1000BaseTX
+Gi1/0/10 User-10 connected 20 a-full a-1000 10/100/1000BaseTX
+Gi1/0/11 User-11 connected 20 a-full a-1000 10/100/1000BaseTX
+Gi1/0/12 User-12 notconnect 20 a-full a-1000 10/100/1000BaseTX
+Gi1/0/48 AP-Uplink connected trunk a-full a-1000 10/100/1000BaseTX
+Te1/1/1 CORE-01 connected trunk full 10G SFP-10GBase-LR
+==============================
+Command: show cdp neighbors detail
+==============================
+-------------------------
+Device ID: CORE-01
+Entry address(es):
+ IP address: 192.0.2.1
+Platform: cisco C9500-24Y4C, Capabilities: Router Switch IGMP
+Interface: TenGigabitEthernet1/1/1, Port ID (outgoing port): TenGigabitEthernet1/1/1
+-------------------------
+Device ID: AP-FL1-01
+Entry address(es):
+ IP address: 10.10.30.20
+Platform: cisco C9120AXI-B, Capabilities: Router Trans-Bridge
+Interface: GigabitEthernet1/0/48, Port ID (outgoing port): GigabitEthernet0
+==============================
+Command: show running-config
+==============================
+hostname ACCESS-01
+interface GigabitEthernet1/0/1
+ description User-01
+ switchport access vlan 10
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/2
+ description User-02
+ switchport access vlan 10
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/3
+ description User-03
+ switchport access vlan 10
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/4
+ description User-04
+ switchport access vlan 10
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/5
+ description User-05
+ switchport access vlan 10
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/6
+ description User-06
+ switchport access vlan 10
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/7
+ description User-07
+ switchport access vlan 10
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/8
+ description User-08
+ switchport access vlan 10
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/9
+ description User-09
+ switchport access vlan 20
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/10
+ description User-10
+ switchport access vlan 20
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/11
+ description User-11
+ switchport access vlan 20
+ switchport voice vlan 20
+!
+interface GigabitEthernet1/0/12
+ description User-12
+ switchport access vlan 20
+ switchport voice vlan 20
+!
+interface TenGigabitEthernet1/1/1
+ description Uplink CORE-01
+ switchport mode trunk
+!
+interface Vlan99
+ ip address 192.0.2.11 255.255.255.0
+!
+ip default-gateway 192.0.2.1

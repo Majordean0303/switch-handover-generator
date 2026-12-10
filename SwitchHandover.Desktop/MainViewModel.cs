@@ -20,31 +20,43 @@ public sealed record CsvExportOption(string Key, string Label)
     public override string ToString() => Label;
 }
 
-public sealed record ChangelogEntryItem(string VersionTag, string ReleaseDate, string Summary, IReadOnlyList<string> Highlights);
-
 public partial class MainViewModel : UiOperation
 {
     private readonly CredentialVault _vault = new();
-    private readonly UpdateService _updateService = new();
-    private UpdateInfo? _latestUpdateInfo;
+    private readonly IUpdateService _updateService;
+    private int _startupUpdateCheckStarted;
+
+    public AboutViewModel About { get; }
+    public SettingsViewModel Settings { get; }
 
     // Window / Theme / Scaling state (System Default = 0)
-    [ObservableProperty] private int currentThemeIndex = 0; // 0 = System, 1 = Dark, 2 = Light
+    [ObservableProperty] private int currentThemeIndex = 1; // 0 = System, 1 = Dark (default), 2 = Light
     [ObservableProperty] private Symbol themeSymbol = Symbol.DarkTheme;
-    [ObservableProperty] private string themeButtonText = "System";
+    [ObservableProperty] private string themeButtonText = "Dark Mode";
     [ObservableProperty] private double detectedRenderScaling = 1.0;
     [ObservableProperty] private int currentUiScaleIndex = 0; // 0 = Auto
     [ObservableProperty] private double zoom = 1.0;
     [ObservableProperty] private string uiScaleText = "100% (Auto)";
 
-    // Overlay visibility for centered modals
-    [ObservableProperty] private bool isLiveSshOverlayOpen;
-    [ObservableProperty] private bool isCommandsOverlayOpen;
-    [ObservableProperty] private bool isAboutOverlayOpen;
+    // Title-bar automatic update pill (Feature 04-auto-update-check)
+    [ObservableProperty] private bool isUpdateAvailable;
+    [ObservableProperty] private string availableUpdateText = string.Empty;
+
+    // NavigationView page selection (Workspace, Live, Commands, Settings, About)
+    public static readonly string[] Pages = ["Workspace", "Live", "Commands", "Settings", "About"];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWorkspacePage), nameof(IsLivePage), nameof(IsCommandsPage), nameof(IsSettingsPage), nameof(IsAboutPage))]
+    private string currentPage = "Workspace";
+    public bool IsWorkspacePage => CurrentPage == "Workspace";
+    public bool IsLivePage => CurrentPage == "Live";
+    public bool IsCommandsPage => CurrentPage == "Commands";
+    public bool IsSettingsPage => CurrentPage == "Settings";
+    public bool IsAboutPage => CurrentPage == "About";
     [ObservableProperty] private bool isAlertOverlayOpen;
     [ObservableProperty] private string alertTitle = "";
     [ObservableProperty] private string alertMessage = "";
     [ObservableProperty] private bool alertIsError = true;
+    [ObservableProperty] private bool redactSecretsInLogs = true;
 
     // Upper Horizontal Input Card properties
     [ObservableProperty] private string inputPaths = "";
@@ -102,26 +114,14 @@ public partial class MainViewModel : UiOperation
     public string ApCommandsText { get; } = string.Join(Environment.NewLine, BoundedLiveCapture.ApCommands);
     public string AllRequiredCommandsText => $"! --- Cisco Switch (IOS / IOS-XE) ---{Environment.NewLine}{SwitchCommandsText}{Environment.NewLine}{Environment.NewLine}! --- Cisco Access Point ---{Environment.NewLine}{ApCommandsText}";
 
-    // About & Updates (NetHealth parity, LazyAutomatar feed)
-    public string AppVersion => UpdateService.CurrentVersion;
-    public string BuildIdentity => typeof(MainViewModel).Assembly
-        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? UpdateService.CurrentVersion;
-    public string RuntimeDetails => $"{RuntimeInformation.OSDescription} • {RuntimeInformation.ProcessArchitecture}";
-    public string ReleaseChannel => UpdateService.CurrentVersion.Contains('-') ? "Test / prerelease" : "Stable / release";
-    public string Framework => ".NET 8.0 Runtime with Avalonia 11 Fluent UI";
-    public string DeveloperName => "Yash Nalawde";
-    public string RepositoryUrl => $"https://github.com/{UpdateService.GitHubRepo}";
-
-    [ObservableProperty] private bool isCheckingUpdate;
-    [ObservableProperty] private bool isDownloadingUpdate;
-    [ObservableProperty] private double downloadProgress;
-    [ObservableProperty] private string updateStatusText = string.Empty;
-    [ObservableProperty] private bool hasUpdateMessage;
-    [ObservableProperty] private bool isUpdateAvailable;
-    [ObservableProperty] private string releaseNotes = string.Empty;
-    [ObservableProperty] private bool isChangelogVisible;
-    [ObservableProperty] private string changelogToggleText = "View Release History";
-    public ObservableCollection<ChangelogEntryItem> ChangelogHistory { get; } = [];
+    // About & Updates (NetHealth / BulkBackup parity, LazyAutomatar feed)
+    public string AppVersion => About.AppVersion;
+    public string BuildIdentity => About.BuildIdentity;
+    public string RuntimeDetails => About.RuntimeDetails;
+    public string ReleaseChannel => About.ReleaseChannel;
+    public string Framework => About.Framework;
+    public string DeveloperName => About.DeveloperName;
+    public string RepositoryUrl => About.RepositoryUrl;
 
     public string[] LocationTypes { get; } = ["Branch", "DC", "DR", "Vendor"];
     public CsvExportOption[] CsvKinds { get; } =
@@ -154,43 +154,28 @@ public partial class MainViewModel : UiOperation
 
     AnalysisOptions Options => new(Site, LocationType, string.IsNullOrWhiteSpace(ManagementVlan) ? null : ManagementVlan, IncludeSfps, IncludeAllPorts);
 
-    public MainViewModel()
+    public MainViewModel() : this(null) { }
+
+    public MainViewModel(IUpdateService? updateService)
     {
+        _updateService = updateService ?? new UpdateService();
+        About = new AboutViewModel(_updateService);
+        Settings = new SettingsViewModel(this);
+
         selectedCsvOption = CsvKinds[0];
-        SetTheme(0); // Default to System theme
+        SetTheme(1); // Dark by default, like Network Health Reporter
         RefreshStoredCredentials();
-        InitializeChangelog();
 
         if (Application.Current != null)
         {
             Application.Current.ActualThemeVariantChanged += (_, _) =>
             {
-                if (CurrentThemeIndex == 0)
-                    Dispatcher.UIThread.Post(() => UpdateThemeState(0));
+                Dispatcher.UIThread.Post(() => UpdateThemeState(CurrentThemeIndex));
             };
         }
     }
 
-    private void InitializeChangelog()
-    {
-        ChangelogHistory.Add(new ChangelogEntryItem(
-            "v2.0.0",
-            "2026-11-25",
-            "Single-window pill UI, Credential Vault, Draw.io export & custom app logo",
-            [
-                "Redesigned single-window layout with NetHealth-style title bar, System-default 3-way theme toggle, and UI zoom controls.",
-                "Added Live SSH Discovery + AES-256-GCM encrypted Credential Vault modal with CIDR/range expansion and multi-credential failover.",
-                "Replaced Visio (.vsdx) output with Draw.io (.drawio) topology export and refreshed left-aligned pill-tab tables.",
-                "Added Required Commands reference, About & LazyAutomatar update checker, and responsive non-blocking analysis with cancellation."
-            ]));
-        ChangelogHistory.Add(new ChangelogEntryItem(
-            "v1.3.0",
-            "2026-10-15",
-            "VLAN & Subnet mapping, Port Capacity, Port-Channels, and Health Audit",
-            [
-                "Added automated SVI/HSRP/VRRP/DHCP helper extraction, per-switch port utilization, EtherChannel aggregation, and Health Audit findings."
-            ]));
-    }
+    public void DisposeVault() => _vault.Dispose();
 
     public void SetTheme(int themeIndex)
     {
@@ -205,30 +190,23 @@ public partial class MainViewModel : UiOperation
             };
         }
         UpdateThemeState(themeIndex);
+        Settings?.SyncFromMain();
     }
 
     private void UpdateThemeState(int themeIndex)
     {
-        if (themeIndex == 2)
-        {
-            ThemeSymbol = Symbol.Highlight;
-            ThemeButtonText = "Light Mode";
-        }
-        else if (themeIndex == 1)
-        {
-            ThemeSymbol = Symbol.DarkTheme;
-            ThemeButtonText = "Dark Mode";
-        }
-        else
-        {
-            bool isActuallyDark = Application.Current?.ActualThemeVariant != ThemeVariant.Light;
-            ThemeSymbol = isActuallyDark ? Symbol.DarkTheme : Symbol.Highlight;
-            ThemeButtonText = isActuallyDark ? "Dark (System)" : "Light (System)";
-        }
+        bool isDark = Application.Current is { } app ? app.ActualThemeVariant == ThemeVariant.Dark : themeIndex != 2;
+        ThemeSymbol = isDark ? Symbol.DarkTheme : Symbol.Highlight;
+        ThemeButtonText = (isDark ? "Dark" : "Light") + (themeIndex == 0 ? " (System)" : " Mode");
     }
 
+    /// <summary>Title-bar quick toggle: flips between explicit Dark and Light (Settings offers System).</summary>
     [RelayCommand]
-    private void ToggleTheme() => SetTheme((CurrentThemeIndex + 1) % 3);
+    private void ToggleTheme()
+    {
+        bool actualDark = Application.Current is { } app ? app.ActualThemeVariant == ThemeVariant.Dark : CurrentThemeIndex != 2;
+        SetTheme(actualDark ? 2 : 1);
+    }
 
     public void SetDetectedRenderScaling(double renderScaling)
     {
@@ -245,22 +223,48 @@ public partial class MainViewModel : UiOperation
             _ => 1.00
         };
         UiScaleText = $"{(int)Math.Round(Zoom * 100)}% (Auto)";
+        Settings?.SyncFromMain();
+    }
+
+    public void SetUiScale(int scaleIndex)
+    {
+        CurrentUiScaleIndex = scaleIndex;
+        if (scaleIndex == 0)
+        {
+            ApplyAutoScaling();
+            return;
+        }
+        Zoom = scaleIndex switch
+        {
+            1 => 0.75,
+            2 => 0.80,
+            3 => 0.85,
+            4 => 0.90,
+            5 => 1.00,
+            6 => 1.10,
+            7 => 1.25,
+            _ => 1.00
+        };
+        UiScaleText = $"{(int)Math.Round(Zoom * 100)}%";
+        Settings?.SyncFromMain();
     }
 
     [RelayCommand]
     private void ZoomIn()
     {
         CurrentUiScaleIndex = -1;
-        Zoom = Math.Clamp(Math.Round(Zoom + 0.05, 2), 0.70, 1.35);
+        Zoom = Math.Clamp(Math.Round(Zoom + 0.05, 2), 0.70, 1.30);
         UiScaleText = $"{(int)Math.Round(Zoom * 100)}%";
+        Settings?.SyncFromMain();
     }
 
     [RelayCommand]
     private void ZoomOut()
     {
         CurrentUiScaleIndex = -1;
-        Zoom = Math.Clamp(Math.Round(Zoom - 0.05, 2), 0.70, 1.35);
+        Zoom = Math.Clamp(Math.Round(Zoom - 0.05, 2), 0.70, 1.30);
         UiScaleText = $"{(int)Math.Round(Zoom * 100)}%";
+        Settings?.SyncFromMain();
     }
 
     [RelayCommand]
@@ -271,40 +275,61 @@ public partial class MainViewModel : UiOperation
     }
 
     [RelayCommand]
-    private void OpenLiveSshOverlay()
+    private void Navigate(string? page) =>
+        CurrentPage = page != null && Pages.Contains(page, StringComparer.OrdinalIgnoreCase)
+            ? Pages.First(p => p.Equals(page, StringComparison.OrdinalIgnoreCase))
+            : "Workspace";
+
+    public void StartBackgroundUpdateCheck(int initialDelayMs = 2000)
     {
-        IsCommandsOverlayOpen = false;
-        IsAboutOverlayOpen = false;
-        IsLiveSshOverlayOpen = true;
+        if (Interlocked.Exchange(ref _startupUpdateCheckStarted, 1) != 0)
+            return;
+
+        _ = RunStartupUpdateCheckAsync(initialDelayMs);
+    }
+
+    public async Task RunStartupUpdateCheckAsync(int initialDelayMs = 2000)
+    {
+        try
+        {
+            if (initialDelayMs > 0)
+                await Task.Delay(initialDelayMs).ConfigureAwait(false);
+
+            var info = await _updateService.CheckForUpdatesAsync(null, CancellationToken.None).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(info.ErrorMessage))
+            {
+                void Apply()
+                {
+                    About.ApplyUpdateCheckResult(info);
+                    if (info.IsUpdateAvailable)
+                    {
+                        AvailableUpdateText = $"Update v{info.LatestVersion}";
+                        IsUpdateAvailable = true;
+                    }
+                    else
+                    {
+                        AvailableUpdateText = string.Empty;
+                        IsUpdateAvailable = false;
+                    }
+                }
+
+                if (Dispatcher.UIThread.CheckAccess()) Apply();
+                else Dispatcher.UIThread.Post(Apply);
+            }
+        }
+        catch
+        {
+            // Silent failure on startup background check for offline/air-gapped deployments.
+        }
     }
 
     [RelayCommand]
-    private void CloseLiveSshOverlay()
+    private void PromptUpdate()
     {
-        if (!IsBusy) IsLiveSshOverlayOpen = false;
+        CurrentPage = "About";
+        if (About.CanReviewUpdate)
+            About.ReviewUpdateCommand.Execute(null);
     }
-
-    [RelayCommand]
-    private void OpenCommandsOverlay()
-    {
-        IsLiveSshOverlayOpen = false;
-        IsAboutOverlayOpen = false;
-        IsCommandsOverlayOpen = true;
-    }
-
-    [RelayCommand]
-    private void CloseCommandsOverlay() => IsCommandsOverlayOpen = false;
-
-    [RelayCommand]
-    private void OpenAboutOverlay()
-    {
-        IsLiveSshOverlayOpen = false;
-        IsCommandsOverlayOpen = false;
-        IsAboutOverlayOpen = true;
-    }
-
-    [RelayCommand]
-    private void CloseAboutOverlay() => IsAboutOverlayOpen = false;
 
     [RelayCommand]
     private void CloseAlertOverlay() => IsAlertOverlayOpen = false;
@@ -320,94 +345,6 @@ public partial class MainViewModel : UiOperation
     protected override void OnOperationError(Exception ex)
     {
         Dispatcher.UIThread.Post(() => ShowAlert("Operation Failed", ex.Message, isError: true));
-    }
-
-    [RelayCommand]
-    private void ToggleChangelog()
-    {
-        IsChangelogVisible = !IsChangelogVisible;
-        ChangelogToggleText = IsChangelogVisible ? "Hide Release History" : "View Release History";
-    }
-
-    [RelayCommand]
-    private void OpenReleases() => OpenBrowser($"{RepositoryUrl}/releases");
-
-    [RelayCommand]
-    private void OpenIssues() => OpenBrowser($"{RepositoryUrl}/issues");
-
-    [RelayCommand]
-    private void OpenLinkedIn() => OpenBrowser("https://www.linkedin.com/in/yash-nalawde");
-
-    [RelayCommand]
-    private void OpenGitHub() => OpenBrowser("https://github.com/Majordean0303");
-
-    private static void OpenBrowser(string url)
-    {
-        try { Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true }); }
-        catch { }
-    }
-
-    [RelayCommand]
-    private async Task CheckForUpdatesAsync()
-    {
-        if (IsCheckingUpdate) return;
-        IsCheckingUpdate = true;
-        HasUpdateMessage = true;
-        IsUpdateAvailable = false;
-        UpdateStatusText = "Checking LazyAutomatar releases for updates...";
-
-        try
-        {
-            var info = await _updateService.CheckForUpdatesAsync();
-            _latestUpdateInfo = info;
-
-            if (!string.IsNullOrEmpty(info.ErrorMessage))
-            {
-                UpdateStatusText = info.ErrorMessage;
-            }
-            else if (info.IsUpdateAvailable)
-            {
-                IsUpdateAvailable = true;
-                ReleaseNotes = string.IsNullOrWhiteSpace(info.ReleaseNotes) ? "New release available on GitHub." : info.ReleaseNotes;
-                UpdateStatusText = $"Update available: v{info.LatestVersion} (current v{info.CurrentVersion})";
-            }
-            else
-            {
-                UpdateStatusText = $"You are running the latest version (v{info.CurrentVersion}).";
-            }
-        }
-        catch (Exception ex)
-        {
-            UpdateStatusText = $"Update check failed: {ex.Message}";
-        }
-        finally
-        {
-            IsCheckingUpdate = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task DownloadAndInstallUpdateAsync()
-    {
-        if (_latestUpdateInfo is not { IsUpdateAvailable: true } info || IsDownloadingUpdate) return;
-        IsDownloadingUpdate = true;
-        DownloadProgress = 0;
-        UpdateStatusText = $"Downloading v{info.LatestVersion}...";
-
-        try
-        {
-            var progress = new Progress<double>(p => Dispatcher.UIThread.Post(() => DownloadProgress = p));
-            await _updateService.DownloadAndInstallAsync(info, progress);
-            UpdateStatusText = "Launching installer...";
-        }
-        catch (Exception ex)
-        {
-            UpdateStatusText = $"Update download failed: {ex.Message}";
-        }
-        finally
-        {
-            IsDownloadingUpdate = false;
-        }
     }
 
     partial void OnSeedChanged(string value)
@@ -575,7 +512,7 @@ public partial class MainViewModel : UiOperation
     [RelayCommand]
     private void ClearInputs() => InputPaths = "";
 
-    void AddLog(string message) => Logs += message + Environment.NewLine;
+    void AddLog(string message) => Logs += (RedactSecretsInLogs ? SecretRedactor.Redact(message) : message) + Environment.NewLine;
 
     void SetAnalysis(HandoverAnalysis result)
     {
@@ -584,7 +521,10 @@ public partial class MainViewModel : UiOperation
         Graph = result.Graph;
         Refresh();
         if (result.Notes.Count > 0)
-            Logs += string.Join(Environment.NewLine, result.Notes) + Environment.NewLine;
+        {
+            var notesText = string.Join(Environment.NewLine, result.Notes);
+            Logs += (RedactSecretsInLogs ? SecretRedactor.Redact(notesText) : notesText) + Environment.NewLine;
+        }
         Status = $"{result.Switches.Count} inventory rows · {result.Ports.Count} neighbor ports · {result.Sfps.Count} SFPs · {result.Vlans.Count} VLANs · {result.AuditFindings.Count} audit findings · {result.Layout.Links.Count} topology wires";
     }
 
@@ -643,7 +583,8 @@ public partial class MainViewModel : UiOperation
             Dispatcher.UIThread.Post(() => Status = message);
         }, token), token);
         token.ThrowIfCancellationRequested();
-        Logs = string.Join(Environment.NewLine, messages) + (messages.IsEmpty ? "" : Environment.NewLine);
+        var logText = string.Join(Environment.NewLine, messages) + (messages.IsEmpty ? "" : Environment.NewLine);
+        Logs = RedactSecretsInLogs ? SecretRedactor.Redact(logText) : logText;
         SetAnalysis(result);
         ValidateAnalysisWarnings(result, normalizedMgmtVlan);
     });
@@ -713,7 +654,7 @@ public partial class MainViewModel : UiOperation
         foreach (var e in result.Errors) AddLog(e);
         InputPaths = string.Join(Environment.NewLine, result.Files);
         if (result.Files.Count == 0) throw new IOException("No complete captures were collected. Inspect Evidence log.");
-        IsLiveSshOverlayOpen = false;
+        CurrentPage = "Workspace";
         SetAnalysis(await Task.Run(() => HandoverAnalysis.FromFiles(result.Files, options, token: token), token));
     });
 

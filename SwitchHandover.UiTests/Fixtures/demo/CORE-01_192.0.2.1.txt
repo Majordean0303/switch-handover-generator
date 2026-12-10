@@ -1,0 +1,123 @@
+Device IP: 192.0.2.1
+Device Type: Switch
+Protocol: SSH
+==============================
+Command: show version
+==============================
+Cisco IOS XE Software, Version 17.12.04
+Model Number : C9500-24Y4C
+System Serial Number : FXS2301C0DE
+CORE-01 uptime is 41 weeks, 2 days
+Base Ethernet MAC Address : 00:a1:b2:c3:d4:01
+==============================
+Command: show inventory
+==============================
+NAME: "Chassis", DESCR: "Cisco Catalyst 9500 Series Chassis"
+PID: C9500-24Y4C , VID: V02 , SN: FXS2301C0DE
+NAME: "Te1/1/1", DESCR: "10GBASE-LR SFP+"
+PID: SFP-10G-LR , VID: V02 , SN: OPT0001
+NAME: "Te1/1/2", DESCR: "10GBASE-LR SFP+"
+PID: SFP-10G-LR , VID: V02 , SN: OPT0002
+==============================
+Command: show environment
+==============================
+PS1 OK
+PS2 OK
+==============================
+Command: show vlan brief
+==============================
+VLAN Name Status Ports
+1 default active
+10 USERS active
+20 VOICE active
+30 WIRELESS active
+99 MGMT active
+==============================
+Command: show ip interface brief
+==============================
+Interface IP-Address OK? Method Status Protocol
+Vlan10 10.10.10.1 YES NVRAM up up
+Vlan20 10.10.20.1 YES NVRAM up up
+Vlan30 10.10.30.1 YES NVRAM up up
+Vlan99 192.0.2.1 YES NVRAM up up
+==============================
+Command: show interfaces status
+==============================
+Port Name Status Vlan Duplex Speed Type
+Te1/1/1 ACCESS-01 connected trunk full 10G SFP-10GBase-LR
+Te1/1/2 ACCESS-02 connected trunk full 10G SFP-10GBase-LR
+Te1/1/3 ACCESS-03 connected trunk full 10G SFP-10GBase-LR
+Te1/1/4 ACCESS-04 connected trunk full 10G SFP-10GBase-LR
+==============================
+Command: show cdp neighbors detail
+==============================
+-------------------------
+Device ID: ACCESS-01
+Entry address(es):
+ IP address: 192.0.2.11
+Platform: cisco C9300-48P, Capabilities: Switch IGMP
+Interface: TenGigabitEthernet1/1/1, Port ID (outgoing port): TenGigabitEthernet1/1/1
+-------------------------
+Device ID: ACCESS-02
+Entry address(es):
+ IP address: 192.0.2.12
+Platform: cisco C9300-48P, Capabilities: Switch IGMP
+Interface: TenGigabitEthernet1/1/2, Port ID (outgoing port): TenGigabitEthernet1/1/1
+-------------------------
+Device ID: ACCESS-03
+Entry address(es):
+ IP address: 192.0.2.13
+Platform: cisco C9200L-48P-4X, Capabilities: Switch IGMP
+Interface: TenGigabitEthernet1/1/3, Port ID (outgoing port): TenGigabitEthernet1/1/1
+-------------------------
+Device ID: ACCESS-04
+Entry address(es):
+ IP address: 192.0.2.14
+Platform: cisco C9200L-24P-4X, Capabilities: Switch IGMP
+Interface: TenGigabitEthernet1/1/4, Port ID (outgoing port): TenGigabitEthernet1/1/1
+==============================
+Command: show running-config
+==============================
+hostname CORE-01
+interface TenGigabitEthernet1/1/1
+ description Uplink ACCESS-01
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30,99
+!
+interface TenGigabitEthernet1/1/2
+ description Uplink ACCESS-02
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30,99
+!
+interface TenGigabitEthernet1/1/3
+ description Uplink ACCESS-03
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30,99
+!
+interface TenGigabitEthernet1/1/4
+ description Uplink ACCESS-04
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30,99
+!
+interface Vlan10
+ description USERS
+ ip address 10.10.10.1 255.255.255.0
+ ip helper-address 10.0.0.10
+!
+interface Vlan20
+ description VOICE
+ ip address 10.10.20.1 255.255.255.0
+ ip helper-address 10.0.0.10
+!
+interface Vlan30
+ description WIRELESS
+ ip address 10.10.30.1 255.255.255.0
+ ip helper-address 10.0.0.10
+!
+interface Vlan99
+ description MGMT
+ ip address 192.0.2.1 255.255.255.0
+ ip helper-address 10.0.0.10
+!
+ip default-gateway 192.0.2.254
+ntp server 10.0.0.20

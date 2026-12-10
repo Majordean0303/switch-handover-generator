@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:SwitchHandover.Desktop"
+             mc:Ignorable="d" d:DesignWidth="880" d:DesignHeight="640"
+             x:Class="SwitchHandover.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24" MaxWidth="920" HorizontalAlignment="Left">
+      <StackPanel Margin="0,0,0,20">
+        <TextBlock Text="Settings" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+        <TextBlock Text="Theme, display scaling and handover defaults. Changes apply immediately."
+                   FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+      </StackPanel>
+    <Grid ColumnDefinitions="*,16,*">
+      <!-- Card 1: Theme & High-DPI Scaling -->
+      <Border Grid.Column="0" Padding="18"
+              Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1" CornerRadius="8">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ui:SymbolIcon Symbol="DarkTheme" FontSize="16" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+            <TextBlock Text="Appearance &amp; Display Scaling" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Application Theme (3-Way Synchronized)" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <ComboBox SelectedIndex="{Binding SelectedThemeIndex}" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="System Default" />
+              <ComboBoxItem Content="Dark Mode (Default)" />
+              <ComboBoxItem Content="Light Mode" />
+            </ComboBox>
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Display Density &amp; UI Scaling" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <TextBlock Text="{Binding DetectedScalingSummary}" FontSize="11.5" Foreground="{DynamicResource AccentFillColorDefaultBrush}" TextWrapping="Wrap" />
+            <ComboBox SelectedIndex="{Binding SelectedUiScaleIndex}" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="Auto (Adapts to Windows 125%/150%/175% Scaling)" />
+              <ComboBoxItem Content="75% - Ultra Compact" />
+              <ComboBoxItem Content="80% - High-DPI Compact" />
+              <ComboBoxItem Content="85% - Laptop / High DPI (Recommended for 150%)" />
+              <ComboBoxItem Content="90% - Sleek" />
+              <ComboBoxItem Content="100% - Standard Native" />
+              <ComboBoxItem Content="110% - Comfortable Large" />
+              <ComboBoxItem Content="125% - High Accessibility" />
+            </ComboBox>
+            <TextBlock Text="Tip: Use Ctrl +, Ctrl -, Ctrl 0 or the title bar zoom pill to adjust scaling on the fly."
+                       FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Card 2: Handover & Security Defaults -->
+      <Border Grid.Column="2" Padding="18"
+              Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1" CornerRadius="8">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ui:SymbolIcon Symbol="Setting" FontSize="16" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+            <TextBlock Text="Handover &amp; Security Defaults" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Default Location Type" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <ComboBox ItemsSource="{Binding LocationTypes}" SelectedItem="{Binding DefaultLocationType}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+
+          <CheckBox Content="Include optical SFP transceiver inventory" IsChecked="{Binding DefaultIncludeSfps}" />
+          <CheckBox Content="Include complete all-ports configuration sheet" IsChecked="{Binding DefaultIncludeAllPorts}" />
+          <CheckBox Content="Auto-failover to unlocked Credential Vault presets" IsChecked="{Binding DefaultUseVaultFallback}" />
+          <CheckBox Content="Redact credentials and keys in Evidence logs &amp; findings" IsChecked="{Binding RedactSecretsInLogs}" />
+
+          <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="6" Padding="10" Margin="0,4,0,0">
+            <TextBlock Text="All live captures strictly enforce read-only command execution. Configuration writes, reloads, and password-recovery changes are blocked."
+                       FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
