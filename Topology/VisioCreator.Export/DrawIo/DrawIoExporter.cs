@@ -42,52 +42,10 @@ public class DrawIoExporter
             Directory.CreateDirectory(outputDir);
         }
 
-        var eligibleEdges = graph.Edges.Where(edge => edge.MemberLinks.Count > 0 &&
-            layout.Nodes.ContainsKey(HostKey.Of(edge.Source)) && layout.Nodes.ContainsKey(HostKey.Of(edge.Destination))).ToArray();
-
-        var connectors = new List<DiagramLink>();
-        var connectorMeta = new Dictionary<string, (LogicalLink Edge, bool IsBundle)>(StringComparer.Ordinal);
-        int connectorIndex = 0;
-
-        foreach (var edge in eligibleEdges)
-        {
-            bool shouldBundle = bundlePortChannels && (
-                edge.Type == LinkType.PortChannel ||
-                !string.IsNullOrEmpty(edge.SourcePortChannelId) ||
-                !string.IsNullOrEmpty(edge.DestinationPortChannelId));
-
-            if (shouldBundle)
-            {
-                var connector = CreateConnector(edge, connectorIndex++);
-                connectors.Add(connector);
-                connectorMeta[connector.Id] = (edge, edge.Type == LinkType.PortChannel);
-            }
-            else
-            {
-                string kind = edge.Type == LinkType.PortChannel ? LinkType.Uplink.ToString() : edge.Type.ToString();
-                foreach (var wire in edge.MemberLinks)
-                {
-                    var oriented = OrientWire(edge, wire);
-                    bool isFiber = edge.MemberLinks.Count == 1 ? (oriented.IsFiber || edge.IsFiber) : oriented.IsFiber;
-                    string? mediaType = oriented.MediaType ?? edge.MediaType;
-                    var connector = new DiagramLink(
-                        $"L{connectorIndex++:D8}",
-                        HostKey.Of(edge.Source),
-                        HostKey.Of(edge.Destination),
-                        PortKey.FormatShort(oriented.SourceInterface),
-                        PortKey.FormatShort(oriented.DestinationInterface),
-                        kind,
-                        portChannelId: null,
-                        isFiber: isFiber,
-                        mediaType: mediaType);
-                    connectors.Add(connector);
-                    connectorMeta[connector.Id] = (edge, false);
-                }
-            }
-        }
-
-        layout = layout.CreateSnapshot(connectors);
-        DiagramLayoutEngine.Reroute(layout, new DiagramOptions { ChannelStepMin = 0.12, ParallelLaneGap = 0.07 });
+        // Same export preparation as Network Health Reporter's Visio writer: keep the routes the
+        // canvas already holds, collapse port-channel members into one connector, and reroute only
+        // when a bundle was collapsed.
+        layout = PrepareDiagramLayout(layout, bundlePortChannels, out var bundleMembers);
 
         var sb = new StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
@@ -242,7 +200,7 @@ public class DrawIoExporter
                 string posPart = placeLabelBelow
                     ? "verticalLabelPosition=bottom;verticalAlign=top;align=center;"
                     : "align=left;verticalAlign=top;spacingLeft=12;spacingTop=10;";
-                style = $"rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#1E293B;strokeColor={strokeColor};fontColor=#FFFFFF;strokeWidth=1.5;{posPart}shadow=1;";
+                style = $"rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#1E293B;strokeColor={CanvasRoleColor(role)};fontColor=#FFFFFF;strokeWidth=1.5;{posPart}shadow=1;";
             }
 
             sb.AppendLine($"        <mxCell id=\"{cellId}\" value=\"{labelHtml}\" style=\"{style}\" vertex=\"1\" parent=\"1\" vcHostname=\"{Escape(hostText)}\" vcIp=\"{Escape(ipText)}\" vcModel=\"{Escape(dev?.Model ?? "")}\" vcRole=\"{Escape(role)}\" vcLocation=\"{Escape(dev?.Location ?? n.Location ?? "")}\" vcSerial=\"{Escape(dev?.SerialNumber ?? "")}\" vcVersion=\"{Escape(dev?.SoftwareVersion ?? "")}\">");
@@ -254,7 +212,7 @@ public class DrawIoExporter
         var pairLinkCounts = new Dictionary<(string Low, string High), int>();
         foreach (var link in layout.Links)
         {
-            if (link.Points.Count < 2 || !connectorMeta.ContainsKey(link.Id)) continue;
+            if (link.Points.Count < 2) continue;
             var pair = OrderedPair(link.A, link.B);
             pairLinkCounts[pair] = pairLinkCounts.GetValueOrDefault(pair) + 1;
         }
@@ -263,40 +221,14 @@ public class DrawIoExporter
         {
             var l = layout.Links[i];
             if (l.Points.Count < 2) continue;
-            if (!connectorMeta.TryGetValue(l.Id, out var meta)) continue;
             if (!nodeCellMap.TryGetValue(l.A, out var srcCell) || !nodeCellMap.TryGetValue(l.B, out var dstCell)) continue;
 
-            var logical = meta.Edge;
             string edgeId = $"edge_{i}";
-            bool isBundle = meta.IsBundle;
-
-            // Determine edge styling
-            string strokeColor = "#334155";
-            double strokeWidth = 1.5;
-            string extraStyle = "";
-
-            if (isBundle)
-            {
-                strokeColor = "#8B5CF6";
-                strokeWidth = 2.2;
-            }
-            else if (l.IsFiber)
-            {
-                strokeColor = "#D97706";
-                strokeWidth = 1.7;
-            }
-            else if (l.Kind is "AP" or "Campus AP")
-            {
-                strokeColor = "#10B981";
-                strokeWidth = 2.0;
-                extraStyle = "dashed=1;dashPattern=4 4;";
-            }
-            else if (l.Kind is "Phone" or "IP Phone")
-            {
-                strokeColor = "#F59E0B";
-                strokeWidth = 2.0;
-                extraStyle = "dashed=1;dashPattern=4 4;";
-            }
+            var members = bundleMembers.TryGetValue(l.Id, out var wires) ? wires : [];
+            bool isBundle = members.Length > 1;
+            bool isPortChannel = l.IsPortChannel || isBundle;
+            var (strokeColor, strokeWidth, dashed) = GetConnectorStyle(l.Kind, l.IsFiber, isPortChannel);
+            string extraStyle = dashed ? "dashed=1;dashPattern=4 4;" : "";
 
             int srcJetty = JettySizeForPort(l.APort);
             int dstJetty = JettySizeForPort(l.BPort);
@@ -307,11 +239,10 @@ public class DrawIoExporter
             if (isBundle)
             {
                 // Draw.io preserves user-object metadata when a file is edited and saved.
-                var members = logical.MemberLinks.Select(wire => OrientWire(logical, wire)).ToArray();
                 var details = string.Join("<br>", members.Select(wire =>
                     $"{Escape(PortKey.FormatShort(wire.SourceInterface))} → {Escape(PortKey.FormatShort(wire.DestinationInterface))}"));
                 string metadata = Escape(JsonSerializer.Serialize(members));
-                sb.AppendLine($"        <UserObject id=\"{edgeId}\" label=\"\" tooltip=\"{Escape(details)}\" vcMembers=\"{metadata}\" vcSourceChannel=\"{Escape(logical.SourcePortChannelId ?? "")}\" vcTargetChannel=\"{Escape(logical.DestinationPortChannelId ?? "")}\">");
+                sb.AppendLine($"        <UserObject id=\"{edgeId}\" label=\"\" tooltip=\"{Escape(details)}\" vcMembers=\"{metadata}\" vcSourceChannel=\"{Escape(l.AChannelLabel)}\" vcTargetChannel=\"{Escape(l.BChannelLabel)}\">");
             }
             var idAttribute = isBundle ? "" : $" id=\"{edgeId}\"";
             sb.AppendLine($"        <mxCell{idAttribute} value=\"\" style=\"{edgeStyle}\" edge=\"1\" parent=\"1\" source=\"{srcCell}\" target=\"{dstCell}\">");
@@ -338,7 +269,7 @@ public class DrawIoExporter
 
             if (isBundle) sb.AppendLine("        </UserObject>");
 
-            var tagStyle = GetTagStyle(l);
+            var tagStyle = GetPillStyle(l.Kind, l.IsFiber, isPortChannel);
             AppendPortBadge(sb, $"lbl_src_{i}", edgeId, l.APort, l.ASide, -1, tagStyle);
             AppendPortBadge(sb, $"lbl_dst_{i}", edgeId, l.BPort, l.BSide, 1, tagStyle);
         }
@@ -352,30 +283,159 @@ public class DrawIoExporter
         _logger.LogInformation("Exported Draw.io diagram to {Path}", outputPath);
     }
 
-    private static DiagramLink CreateConnector(LogicalLink edge, int index)
+    // Ported from Network Health Reporter OpenXmlVisioExporter.PrepareDiagramLayout (synced 2026-12-11).
+    private static DiagramLayout PrepareDiagramLayout(DiagramLayout layout, bool bundlePortChannels, out Dictionary<string, Link[]> bundleMembers)
     {
-        var wires = edge.MemberLinks.Select(wire => OrientWire(edge, wire)).ToArray();
-        return new DiagramLink($"L{index:D8}", HostKey.Of(edge.Source), HostKey.Of(edge.Destination),
-            PortLabel(edge.SourcePortChannelId, wires.Select(wire => wire.SourceInterface)),
-            PortLabel(edge.DestinationPortChannelId, wires.Select(wire => wire.DestinationInterface)),
-            edge.Type.ToString(), isFiber: edge.IsFiber, mediaType: edge.MediaType);
+        bundleMembers = new Dictionary<string, Link[]>(StringComparer.Ordinal);
+        if (layout.Links.Count == 0) return layout;
+
+        var rawBundles = new Dictionary<int, List<DiagramLink>>();
+        foreach (var l in layout.Links)
+        {
+            if (l.BundleIndex.HasValue)
+            {
+                if (!rawBundles.TryGetValue(l.BundleIndex.Value, out var list))
+                    rawBundles[l.BundleIndex.Value] = list = new List<DiagramLink>();
+                list.Add(l);
+            }
+        }
+
+        static Link OrientMember(DiagramLink target, DiagramLink member)
+        {
+            if (member.SourceWire is not null)
+            {
+                return HostKey.Same(member.SourceWire.Source, target.A)
+                    ? member.SourceWire
+                    : member.SourceWire with
+                    {
+                        Source = member.SourceWire.Destination,
+                        Destination = member.SourceWire.Source,
+                        SourceInterface = member.SourceWire.DestinationInterface,
+                        DestinationInterface = member.SourceWire.SourceInterface
+                    };
+            }
+            var lt = Enum.TryParse<LinkType>(member.Kind, true, out var parsed) ? parsed : LinkType.Uplink;
+            return new Link
+            {
+                Source = target.A,
+                Destination = target.B,
+                SourceInterface = member.APort,
+                DestinationInterface = member.BPort,
+                IsFiber = member.IsFiber,
+                MediaType = member.MediaType,
+                LinkType = lt
+            };
+        }
+
+        if (!bundlePortChannels)
+        {
+            foreach (var l in layout.Links)
+                bundleMembers[l.Id] = [OrientMember(l, l)];
+            return layout;
+        }
+
+        var outputLinks = new List<DiagramLink>();
+        var emittedBundles = new HashSet<int>();
+        bool collapsedAny = false;
+
+        foreach (var l in layout.Links)
+        {
+            if (!l.BundleIndex.HasValue)
+            {
+                outputLinks.Add(l);
+                bundleMembers[l.Id] = [OrientMember(l, l)];
+                continue;
+            }
+
+            int bIdx = l.BundleIndex.Value;
+            if (!emittedBundles.Add(bIdx)) continue;
+
+            var group = rawBundles[bIdx];
+            var first = group[0];
+            var wires = group.Select(m => OrientMember(first, m)).ToArray();
+
+            if (group.Count == 1)
+            {
+                outputLinks.Add(first);
+                bundleMembers[first.Id] = wires;
+            }
+            else
+            {
+                collapsedAny = true;
+                string aLabel = !string.IsNullOrEmpty(first.AChannelLabel)
+                    ? first.AChannelLabel
+                    : BundlePortLabel(first.PortChannelId, group.Select(g => g.APort));
+                string bLabel = !string.IsNullOrEmpty(first.BChannelLabel)
+                    ? first.BChannelLabel
+                    : BundlePortLabel(first.PortChannelId, group.Select(g => g.BPort));
+
+                var bundled = new DiagramLink(
+                    first.Id,
+                    first.A,
+                    first.B,
+                    aLabel,
+                    bLabel,
+                    first.Kind,
+                    first.PortChannelId,
+                    isFiber: group.Any(g => g.IsFiber),
+                    mediaType: first.MediaType ?? group.Select(g => g.MediaType).FirstOrDefault(m => !string.IsNullOrEmpty(m)))
+                {
+                    BundleIndex = bIdx,
+                    SourceWire = first.SourceWire,
+                    AChannelLabel = first.AChannelLabel,
+                    BChannelLabel = first.BChannelLabel
+                };
+                outputLinks.Add(bundled);
+                bundleMembers[bundled.Id] = wires;
+            }
+        }
+
+        if (!collapsedAny) return layout;
+
+        var rerouted = layout.CreateSnapshot(outputLinks);
+        DiagramLayoutEngine.Reroute(rerouted, new DiagramOptions { LabelW = layout.LabelWidth, LabelH = layout.LabelHeight });
+        return rerouted;
     }
 
-    private static Link OrientWire(LogicalLink edge, Link wire) => HostKey.Same(wire.Source, edge.Source)
-        ? wire
-        : wire with
-        {
-            Source = wire.Destination, Destination = wire.Source,
-            SourceInterface = wire.DestinationInterface, DestinationInterface = wire.SourceInterface
-        };
-
-    private static string PortLabel(string? channelId, IEnumerable<string> interfaces)
+    private static string BundlePortLabel(string? channelId, IEnumerable<string> ports)
     {
         if (!string.IsNullOrWhiteSpace(channelId)) return PortKey.FormatChannel(channelId);
-        var ports = interfaces.Select(PortKey.FormatShort).Where(port => port.Length > 0)
+        var distinct = ports.Select(PortKey.FormatShort).Where(p => p.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        return ports.Length > 1 ? $"{ports.Length} ports" : ports.FirstOrDefault() ?? "";
+        return distinct.Length > 1 ? $"{distinct.Length} ports" : distinct.FirstOrDefault() ?? "";
     }
+
+    // Connector and port-pill colours match Network Health Reporter's Visio writer.
+    private static (string Color, double Width, bool Dashed) GetConnectorStyle(string? kind, bool isFiber, bool isPortChannel)
+    {
+        if (isPortChannel) return ("#8B5CF6", 2.4, false);
+        if (isFiber) return ("#D4A800", 1.8, false);
+        if (kind is "AP" or "Campus AP") return ("#10B981", 1.5, true);
+        if (kind is "Phone" or "IP Phone" or "IP Phones") return ("#F59E0B", 1.5, true);
+        if (kind is "Printer") return ("#64748B", 1.5, true);
+        return ("#1A1A1A", 1.5, false);
+    }
+
+    private static (string Bg, string Border, string Fg) GetPillStyle(string? kind, bool isFiber, bool isPortChannel)
+    {
+        if (isPortChannel) return ("#EDE9FE", "#8B5CF6", "#5B21B6");
+        if (isFiber) return ("#FEF9C3", "#CA8A04", "#854D0E");
+        if (kind is "AP" or "Campus AP") return ("#DCFCE7", "#16A34A", "#14532D");
+        if (kind is "Phone" or "IP Phone" or "IP Phones") return ("#FEF3C7", "#D97706", "#78350F");
+        if (kind is "Printer") return ("#F1F5F9", "#64748B", "#334155");
+        return ("#E0F2FE", "#0284C7", "#075985");
+    }
+
+    private static string CanvasRoleColor(string role) => role switch
+    {
+        "Core" or "Core Switch" => "#0284C7",
+        "Distribution" or "Distribution Switch" => "#3730A3",
+        "AP" or "Campus AP" => "#10B981",
+        "Phone" or "IP Phone" or "IP Phones" => "#F59E0B",
+        "WLC" or "WLC Controller" or "Wireless Controller" or "Wireless Controller (WLC)" => "#0D9488",
+        "Router" or "Firewall" => "#DC2626",
+        _ => "#546E7A"
+    };
 
     private static int JettySizeForPort(string? portText)
     {
@@ -526,23 +586,6 @@ public class DrawIoExporter
         "WLC" or "WLC Controller" => ("#0D9488", "#0F766E", "#FFFFFF"),
         _ => ("#64748B", "#475569", "#FFFFFF")
     };
-
-    private static (string Bg, string Border, string Fg) GetTagStyle(DiagramLink link)
-    {
-        if (link.Kind == "PortChannel" || !string.IsNullOrEmpty(link.PortChannelId))
-            return ("#EDE9FE", "#8B5CF6", "#5B21B6"); // Violet
-
-        if (link.IsFiber)
-            return ("#FEF9C3", "#CA8A04", "#854D0E"); // Amber / Gold
-
-        if (link.Kind is "AP" or "Campus AP")
-            return ("#DCFCE7", "#16A34A", "#14532D"); // Emerald
-
-        if (link.Kind is "Phone" or "IP Phone")
-            return ("#FEF3C7", "#D97706", "#92400E"); // Warm Amber
-
-        return ("#E0F2FE", "#0284C7", "#075985"); // Sky Blue matching NetHealth
-    }
 
     private static string Inv(double val) => val.ToString("F2", CultureInfo.InvariantCulture);
 

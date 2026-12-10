@@ -16,14 +16,15 @@ using VisioCreator.Export.Stencils;
 
 namespace VisioCreator.Export.OpenXml;
 
-public class OpenXmlVisioExporter : IVisioExporter
+/// <summary>Pre-sync writer retained only for the LayoutResult (page-per-site) contract.</summary>
+internal sealed class LegacyOpenXmlVisioExporter : IVisioExporter
 {
-    private readonly ILogger<OpenXmlVisioExporter> _logger;
+    private readonly ILogger<LegacyOpenXmlVisioExporter> _logger;
     private readonly StencilManager _stencilManager;
 
-    public OpenXmlVisioExporter(ILogger<OpenXmlVisioExporter>? logger = null, StencilManager? stencilManager = null)
+    public LegacyOpenXmlVisioExporter(ILogger<LegacyOpenXmlVisioExporter>? logger = null, StencilManager? stencilManager = null)
     {
-        _logger = logger ?? NullLogger<OpenXmlVisioExporter>.Instance;
+        _logger = logger ?? NullLogger<LegacyOpenXmlVisioExporter>.Instance;
         _stencilManager = stencilManager ?? new StencilManager();
     }
 

@@ -22,6 +22,7 @@ public class StencilMasterDefinition
     public string LineColor { get; set; } = "#37474F";
     public double DefaultWidth { get; set; } = 2.4;
     public double DefaultHeight { get; set; } = 1.0;
+    public int ConnectionPointCount { get; set; }
     public List<ConnectionPoint> ConnectionPoints { get; set; } = new();
 
     public static List<StencilMasterDefinition> GetStarterMasters()
@@ -137,21 +138,55 @@ public class StencilMasterDefinition
                 LineColor = "#1976D2",
                 DefaultWidth = 1.0,
                 DefaultHeight = 1.0
+            },
+            new StencilMasterDefinition
+            {
+                Id = 11,
+                Name = "Wireless Controller",
+                NameU = "Wireless Controller",
+                StencilKey = "wlc",
+                FillColor = "#0D9488",
+                LineColor = "#0F766E",
+                DefaultWidth = 2.4,
+                DefaultHeight = 1.0
+            },
+            new StencilMasterDefinition
+            {
+                Id = 12,
+                Name = "IP Phone",
+                NameU = "IP Phone",
+                StencilKey = "ip_phone",
+                FillColor = "#F59E0B",
+                LineColor = "#D97706",
+                DefaultWidth = 2.0,
+                DefaultHeight = 0.8
+            },
+            new StencilMasterDefinition
+            {
+                Id = 13,
+                Name = "Server",
+                NameU = "Server",
+                StencilKey = "server",
+                FillColor = "#4F46E5",
+                LineColor = "#4338CA",
+                DefaultWidth = 2.0,
+                DefaultHeight = 0.8
             }
         };
 
         foreach (var m in masters)
         {
-            if (m.Id < 10)
+            if (m.Id != 10)
             {
-                // Standard 4 connection points: bottom, top, left, right
+                // Standard 4 connection points (Type=0 inward normals): bottom, top, left, right
                 m.ConnectionPoints = new List<ConnectionPoint>
                 {
-                    new ConnectionPoint { X = m.DefaultWidth * 0.5, Y = 0.0, FormulaX = "Width*0.5", FormulaY = "Height*0", DirX = 0, DirY = -1 },
-                    new ConnectionPoint { X = m.DefaultWidth * 0.5, Y = m.DefaultHeight, FormulaX = "Width*0.5", FormulaY = "Height*1", DirX = 0, DirY = 1 },
-                    new ConnectionPoint { X = 0.0, Y = m.DefaultHeight * 0.5, FormulaX = "Width*0", FormulaY = "Height*0.5", DirX = -1, DirY = 0 },
-                    new ConnectionPoint { X = m.DefaultWidth, Y = m.DefaultHeight * 0.5, FormulaX = "Width*1", FormulaY = "Height*0.5", DirX = 1, DirY = 0 }
+                    new ConnectionPoint { X = m.DefaultWidth * 0.5, Y = 0.0, FormulaX = "Width*0.5", FormulaY = "Height*0", DirX = 0, DirY = 1 },
+                    new ConnectionPoint { X = m.DefaultWidth * 0.5, Y = m.DefaultHeight, FormulaX = "Width*0.5", FormulaY = "Height*1", DirX = 0, DirY = -1 },
+                    new ConnectionPoint { X = 0.0, Y = m.DefaultHeight * 0.5, FormulaX = "Width*0", FormulaY = "Height*0.5", DirX = 1, DirY = 0 },
+                    new ConnectionPoint { X = m.DefaultWidth, Y = m.DefaultHeight * 0.5, FormulaX = "Width*1", FormulaY = "Height*0.5", DirX = -1, DirY = 0 }
                 };
+                m.ConnectionPointCount = m.ConnectionPoints.Count;
             }
         }
 
