@@ -98,9 +98,10 @@
 
       <Grid>
         <ui:NavigationView x:Name="RootNavigation"
-                           PaneDisplayMode="LeftCompact"
+                           PaneDisplayMode="Left"
+                           CompactPaneLength="48"
                            OpenPaneLength="220"
-                           IsPaneOpen="False"
+                           IsPaneOpen="True"
                            IsSettingsVisible="False">
           <ui:NavigationView.MenuItems>
             <ui:NavigationViewItem Content="Handover Workspace" Tag="Workspace">

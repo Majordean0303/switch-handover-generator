@@ -156,8 +156,18 @@ public partial class MainWindow : Window
         ThemeToggleLabel.IsVisible = width >= 850;
         double scale = _model.Zoom > 0 ? _model.Zoom : 1;
         double contentWidth = width / scale;
-        RootNavigation.PaneDisplayMode = contentWidth < 900 ? NavigationViewPaneDisplayMode.LeftMinimal : NavigationViewPaneDisplayMode.LeftCompact;
-        if (contentWidth < 1120) RootNavigation.IsPaneOpen = false;
+        // Match Network Health Reporter: an expanded, labelled pane at normal widths,
+        // falling back to the compact icon rail only when the window is genuinely narrow.
+        if (contentWidth < 820)
+        {
+            RootNavigation.PaneDisplayMode = NavigationViewPaneDisplayMode.LeftCompact;
+            RootNavigation.IsPaneOpen = false;
+        }
+        else
+        {
+            RootNavigation.PaneDisplayMode = NavigationViewPaneDisplayMode.Left;
+            RootNavigation.IsPaneOpen = true;
+        }
     }
 
     private static bool IsTitleBarButton(object? source) =>
