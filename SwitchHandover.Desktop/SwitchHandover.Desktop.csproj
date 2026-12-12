@@ -17,6 +17,10 @@
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
+  <!-- Local lab beta (scripts/build-beta.ps1 passes /p:LocalBeta=true): turns the updater off. -->
+  <PropertyGroup Condition="'$(LocalBeta)' == 'true'">
+    <DefineConstants>$(DefineConstants);LOCAL_BETA</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
     <EmbeddedResource Include="../CHANGELOG.md" LogicalName="SwitchHandover.Changelog.md" />

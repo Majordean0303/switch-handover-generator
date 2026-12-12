@@ -126,6 +126,9 @@ public sealed class UpdateService : IUpdateService
     {
         string currentVer = CurrentVersion;
         bool custom = !string.IsNullOrWhiteSpace(customManifestUrlOrPath);
+        // A local beta must never offer to "update" itself to the public stable release.
+        if (BuildChannel.IsLocalBeta && !custom)
+            return new UpdateInfo { CurrentVersion = currentVer, LatestVersion = currentVer, FromOfficialSource = true };
         try
         {
             string? json = await ReadManifestJsonAsync(custom ? customManifestUrlOrPath!.Trim() : ManifestUrl, custom, ct);
