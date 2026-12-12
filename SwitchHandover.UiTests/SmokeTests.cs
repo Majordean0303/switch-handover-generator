@@ -268,6 +268,13 @@ public class SmokeTests
                 SaveFrame($"{name}-light.png");
             }
             model.SetTheme(1);
+            model.NavigateCommand.Execute("Workspace");
+            foreach (var (tab, name) in new[] { (MainViewModel.ReadinessTabIndex, "readiness"), (MainViewModel.TopologyTabIndex, "topology"), (MainViewModel.SourcesTabIndex, "sources") })
+            {
+                model.SelectedTabIndex = tab;
+                SaveFrame($"workspace-{name}-dark.png");
+            }
+            model.SelectedTabIndex = 0;
         }
         finally
         {

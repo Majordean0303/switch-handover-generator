@@ -24,10 +24,19 @@ public static class IpTargetParser
         @"^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})-(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$",
         RegexOptions.Compiled);
 
-    public static List<string> ExpandTargets(string? rawInput)
+    private static readonly Regex HostnameRegex = new(
+        @"^(?=.{1,253}$)[A-Za-z0-9_]([A-Za-z0-9_-]{0,62})(\.[A-Za-z0-9_]([A-Za-z0-9_-]{0,62}))*$",
+        RegexOptions.Compiled);
+
+    /// <summary>Expands the valid entries; invalid ones are dropped (see <see cref="Parse"/> for the reasons).</summary>
+    public static List<string> ExpandTargets(string? rawInput) => Parse(rawInput).Targets;
+
+    /// <summary>Expands seed input and reports every entry that could not be used, with the reason.</summary>
+    public static TargetParseResult Parse(string? rawInput)
     {
         var results = new List<string>();
-        if (string.IsNullOrWhiteSpace(rawInput)) return results;
+        var invalid = new List<InvalidTarget>();
+        if (string.IsNullOrWhiteSpace(rawInput)) return new(results, invalid);
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var lines = rawInput.Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries);
@@ -38,18 +47,44 @@ public static class IpTargetParser
             if (string.IsNullOrEmpty(token) || token.StartsWith('#') || token.StartsWith('!') || token.StartsWith("//"))
                 continue;
 
-            foreach (var part in token.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var part in token.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
             {
                 if (TryExpandCidr(part, results, seen)) continue;
                 if (TryExpandShortRange(part, results, seen)) continue;
                 if (TryExpandFullRange(part, results, seen)) continue;
 
+                if (Explain(part) is { } reason)
+                {
+                    invalid.Add(new(part, reason));
+                    continue;
+                }
                 if (seen.Add(part))
                     results.Add(part);
             }
         }
 
-        return results;
+        return new(results, invalid);
+    }
+
+    /// <summary>Why a single entry (that is not a valid CIDR or range) cannot be used, or null when it is a usable IP or hostname.</summary>
+    private static string? Explain(string part)
+    {
+        if (part.Contains('/'))
+        {
+            var cidr = CidrRegex.Match(part);
+            if (cidr.Success && int.TryParse(cidr.Groups[2].Value, out var prefix) && prefix < 20)
+                return $"/{prefix} is too large to sweep; use /20 or smaller (up to 4,094 hosts).";
+            return "Not a valid IPv4 CIDR (example: 10.10.20.0/24).";
+        }
+        if (part.Contains('-') && Regex.IsMatch(part, @"^\d{1,3}(\.\d{1,3}){2,3}-"))
+            return "Not a valid range (examples: 192.168.1.10-50 or 10.0.0.1-10.0.0.20, end after start, at most 4,094 hosts).";
+        if (Regex.IsMatch(part, @"^[\d.]+$"))
+            return IPAddress.TryParse(part, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork && part.Count(c => c == '.') == 3
+                ? null
+                : "Not a valid IPv4 address.";
+        if (IPAddress.TryParse(part, out var v6) && v6.AddressFamily == AddressFamily.InterNetworkV6)
+            return null;
+        return HostnameRegex.IsMatch(part) ? null : "Not a valid IP address or hostname.";
     }
 
     private static bool TryExpandCidr(string token, List<string> results, HashSet<string> seen)
@@ -157,3 +192,7 @@ public static class IpTargetParser
     private static string FromUint32(uint value) =>
         $"{(value >> 24) & 0xFF}.{(value >> 16) & 0xFF}.{(value >> 8) & 0xFF}.{value & 0xFF}";
 }
+
+public sealed record InvalidTarget(string Entry, string Reason);
+
+public sealed record TargetParseResult(List<string> Targets, List<InvalidTarget> Invalid);

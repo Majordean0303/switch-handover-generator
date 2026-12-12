@@ -13,6 +13,8 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var mainWindow = new MainWindow();
+            // Only the real desktop app remembers preferences; headless tests keep the defaults.
+            mainWindow.Model.AttachSettings(new Services.SettingsStore(Services.SettingsStore.DefaultPath));
             desktop.MainWindow = mainWindow;
             desktop.Exit += (_, _) => mainWindow.DisposeVault();
         }

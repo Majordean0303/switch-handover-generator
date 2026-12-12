@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using FluentAvalonia.UI.Controls;
 using SwitchHandover.Core.Models;
 using SwitchHandover.Core.Services;
+using SwitchHandover.Desktop.Services;
 using VisioCreator.Core.Graph;
 using VisioCreator.Core.Layout;
 
@@ -18,6 +19,12 @@ namespace SwitchHandover.Desktop;
 public sealed record CsvExportOption(string Key, string Label)
 {
     public override string ToString() => Label;
+}
+
+/// <summary>One selected capture source as shown in the source list.</summary>
+public sealed record InputSourceItem(string Path, string Name, string Kind, bool Exists)
+{
+    public string Detail => Exists ? Kind : "Missing: path not found";
 }
 
 public partial class MainViewModel : UiOperation
@@ -70,6 +77,34 @@ public partial class MainViewModel : UiOperation
     [ObservableProperty] private string search = "";
     [ObservableProperty] private int selectedTabIndex = 0;
 
+    // Workspace tab positions (Readiness, Topology and Sources are opened from code).
+    public const int ReadinessTabIndex = 7;
+    public const int TopologyTabIndex = 8;
+    public const int SourcesTabIndex = 9;
+
+    public ObservableCollection<InputSourceItem> InputItems { get; } = [];
+    [ObservableProperty] private string mgmtVlanError = "";
+    [ObservableProperty] private bool isAnalysisStale;
+    [ObservableProperty] private bool hasAnalysis;
+    [ObservableProperty] private string emptyTableText = "Add capture sources, then choose Analyze captures to fill this table.";
+    [ObservableProperty] private string lastExportPath = "";
+    [ObservableProperty] private bool hasLastExport;
+    [ObservableProperty] private int sourceProblemCount;
+    public ObservableCollection<SourceResult> Sources { get; } = [];
+    private string? _analyzedSignature;
+    private DispatcherTimer? _searchTimer;
+
+    /// <summary>True when everything Analyze needs is present; the button is disabled otherwise.</summary>
+    public bool CanAnalyze => !string.IsNullOrWhiteSpace(Site) && HasInputPaths && MgmtVlanError.Length == 0;
+
+    /// <summary>Tells the user what is still missing before Analyze can run.</summary>
+    public string AnalyzeHint =>
+        string.IsNullOrWhiteSpace(Site) && !HasInputPaths ? "Enter a location name and add capture files, a ZIP or a folder."
+        : string.IsNullOrWhiteSpace(Site) ? "Enter a location name first."
+        : !HasInputPaths ? "Add capture files, a ZIP or a folder first."
+        : MgmtVlanError.Length > 0 ? MgmtVlanError
+        : "Parse the selected captures and build all tables.";
+
     // Live SSH Discovery properties
     [ObservableProperty] private string seed = "";
     [ObservableProperty] private string seedCountText = "0 targets";
@@ -82,9 +117,31 @@ public partial class MainViewModel : UiOperation
     [ObservableProperty] private string subnetFilter = "";
     [ObservableProperty] private decimal workers = 5;
     [ObservableProperty] private decimal maxHops = 8;
-    [ObservableProperty] private string captureDirectory = Path.Combine(
+    [ObservableProperty] private string captureDirectory = NewCaptureDirectory();
+    [ObservableProperty] private string seedInvalidText = "";
+    [ObservableProperty] private bool hasInvalidSeeds;
+    [ObservableProperty] private string captureSummary = "";
+    [ObservableProperty] private bool hasCaptureResults;
+    public ObservableCollection<DeviceCaptureResult> CaptureResults { get; } = [];
+    private bool _captureDirIsAuto = true;
+    private bool _settingCaptureDir;
+
+    /// <summary>A fresh, timestamped folder so each live run keeps its own captures.</summary>
+    public static string NewCaptureDirectory() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SwitchHandover", "Captures", DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+
+    partial void OnCaptureDirectoryChanged(string value)
+    {
+        if (!_settingCaptureDir) _captureDirIsAuto = false;
+    }
+
+    void SetCaptureDirectory(string path)
+    {
+        _settingCaptureDir = true;
+        try { CaptureDirectory = path; }
+        finally { _settingCaptureDir = false; }
+    }
 
     // Encrypted Credential Vault properties
     [ObservableProperty] private string vaultPassword = "";
@@ -132,7 +189,8 @@ public partial class MainViewModel : UiOperation
         new("allports", "All Ports"),
         new("vlans", "VLANs & Subnets"),
         new("capacity", "Port Capacity"),
-        new("portchannels", "Port-Channels")
+        new("portchannels", "Port-Channels"),
+        new("audit", "Readiness Audit")
     ];
 
     public string SelectedCsvKind
@@ -176,6 +234,70 @@ public partial class MainViewModel : UiOperation
     }
 
     public void DisposeVault() => _vault.Dispose();
+
+    static readonly HashSet<string> PersistedProperties =
+    [
+        nameof(CurrentThemeIndex), nameof(CurrentUiScaleIndex), nameof(Zoom), nameof(LocationType), nameof(IncludeSfps),
+        nameof(IncludeAllPorts), nameof(UseVaultAsFallback), nameof(RedactSecretsInLogs), nameof(Traverse), nameof(IncludeAps),
+        nameof(Workers), nameof(MaxHops)
+    ];
+    SettingsStore? _settingsStore;
+    bool _applyingSettings;
+
+    /// <summary>Loads saved preferences and saves them again whenever one changes.</summary>
+    public void AttachSettings(SettingsStore store)
+    {
+        ApplySettings(store.Load());
+        _settingsStore = store;
+        PropertyChanged += (_, e) =>
+        {
+            if (!_applyingSettings && e.PropertyName is { } name && PersistedProperties.Contains(name))
+                _settingsStore?.Save(CaptureSettings());
+        };
+    }
+
+    public AppSettings CaptureSettings() => new()
+    {
+        ThemeIndex = CurrentThemeIndex,
+        UiScaleIndex = CurrentUiScaleIndex,
+        Zoom = Zoom,
+        LocationType = LocationType,
+        IncludeSfps = IncludeSfps,
+        IncludeAllPorts = IncludeAllPorts,
+        UseVaultAsFallback = UseVaultAsFallback,
+        RedactSecretsInLogs = RedactSecretsInLogs,
+        Traverse = Traverse,
+        IncludeAps = IncludeAps,
+        Workers = (int)Workers,
+        MaxHops = (int)MaxHops
+    };
+
+    public void ApplySettings(AppSettings s)
+    {
+        _applyingSettings = true;
+        try
+        {
+            SetTheme(s.ThemeIndex is >= 0 and <= 2 ? s.ThemeIndex : 1);
+            if (s.UiScaleIndex is >= 0 and <= 7) SetUiScale(s.UiScaleIndex);
+            else
+            {
+                CurrentUiScaleIndex = -1;
+                Zoom = Math.Clamp(Math.Round(s.Zoom, 2), 0.70, 1.30);
+                UiScaleText = $"{(int)Math.Round(Zoom * 100)}%";
+            }
+            LocationType = LocationTypes.Contains(s.LocationType) ? s.LocationType : "Branch";
+            IncludeSfps = s.IncludeSfps;
+            IncludeAllPorts = s.IncludeAllPorts;
+            UseVaultAsFallback = s.UseVaultAsFallback;
+            RedactSecretsInLogs = s.RedactSecretsInLogs;
+            Traverse = s.Traverse;
+            IncludeAps = s.IncludeAps;
+            Workers = Math.Clamp(s.Workers, 1, 32);
+            MaxHops = Math.Clamp(s.MaxHops, 0, 32);
+            Settings?.SyncFromMain();
+        }
+        finally { _applyingSettings = false; }
+    }
 
     public void SetTheme(int themeIndex)
     {
@@ -344,13 +466,24 @@ public partial class MainViewModel : UiOperation
 
     protected override void OnOperationError(Exception ex)
     {
-        Dispatcher.UIThread.Post(() => ShowAlert("Operation Failed", ex.Message, isError: true));
+        var (title, isError) = ex switch
+        {
+            CaptureSourceException => ("No Usable Captures", true),
+            ArgumentException => ("Check the Inputs", false),
+            _ => ("Operation Failed", true)
+        };
+        if (Dispatcher.UIThread.CheckAccess()) ShowAlert(title, ex.Message, isError);
+        else Dispatcher.UIThread.Post(() => ShowAlert(title, ex.Message, isError));
     }
 
     partial void OnSeedChanged(string value)
     {
-        var count = IpTargetParser.ExpandTargets(value).Count;
-        SeedCountText = count == 1 ? "1 target" : $"{count} targets";
+        var parsed = IpTargetParser.Parse(value);
+        var count = parsed.Targets.Count;
+        SeedCountText = (count == 1 ? "1 target" : $"{count} targets") + (parsed.Invalid.Count > 0 ? $" · {parsed.Invalid.Count} invalid" : "");
+        HasInvalidSeeds = parsed.Invalid.Count > 0;
+        SeedInvalidText = string.Join(Environment.NewLine, parsed.Invalid.Take(6).Select(i => $"{i.Entry}: {i.Reason}"))
+            + (parsed.Invalid.Count > 6 ? $"{Environment.NewLine}…and {parsed.Invalid.Count - 6} more" : "");
     }
 
     partial void OnSelectedVaultPresetChanged(CredentialProfile? value)
@@ -482,6 +615,15 @@ public partial class MainViewModel : UiOperation
     {
         var list = value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         HasInputPaths = list.Length > 0;
+        InputItems.Clear();
+        foreach (var path in list)
+        {
+            var name = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (string.IsNullOrEmpty(name)) name = path;
+            var kind = Directory.Exists(path) ? "Folder" : File.Exists(path) ? (ZipArchiveService.IsZipFile(path) ? "ZIP archive" : "File") : "Missing";
+            InputItems.Add(new(path, name, kind, kind != "Missing"));
+        }
+        InputsChanged();
         if (list.Length == 0)
         {
             InputSummary = "No capture sources selected — browse Files / ZIP, Folder, or drop items here";
@@ -490,8 +632,40 @@ public partial class MainViewModel : UiOperation
         var names = list.Take(3).Select(p => Path.GetFileName(p.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
         var preview = string.Join(", ", names);
         if (list.Length > 3) preview += $", +{list.Length - 3} more";
-        InputSummary = $"{list.Length} source{(list.Length == 1 ? "" : "s")} selected: {preview}";
+        int missing = InputItems.Count(i => !i.Exists);
+        InputSummary = $"{list.Length} source{(list.Length == 1 ? "" : "s")} selected: {preview}" + (missing > 0 ? $" · {missing} missing" : "");
     }
+
+    [RelayCommand]
+    private void RemoveInput(InputSourceItem? item)
+    {
+        if (item is null) return;
+        var remaining = InputItems.Where(i => !ReferenceEquals(i, item)).Select(i => i.Path).ToList();
+        InputPaths = string.Join(Environment.NewLine, remaining);
+    }
+
+    partial void OnSiteChanged(string value) => InputsChanged();
+    partial void OnLocationTypeChanged(string value) => InputsChanged();
+    partial void OnIncludeSfpsChanged(bool value) => InputsChanged();
+    partial void OnIncludeAllPortsChanged(bool value) => InputsChanged();
+    partial void OnHasInputPathsChanged(bool value) => InputsChanged();
+    partial void OnManagementVlanChanged(string value)
+    {
+        try { NormalizeMgmtVlan(value); MgmtVlanError = ""; }
+        catch (ArgumentException ex) { MgmtVlanError = ex.Message; }
+        InputsChanged();
+    }
+
+    /// <summary>Recomputes Analyze readiness and whether the shown results still match the inputs.</summary>
+    void InputsChanged()
+    {
+        OnPropertyChanged(nameof(CanAnalyze));
+        OnPropertyChanged(nameof(AnalyzeHint));
+        IsAnalysisStale = Analysis is not null && _analyzedSignature is not null && _analyzedSignature != Signature();
+    }
+
+    string Signature() => string.Join("|", Site.Trim(), LocationType, ManagementVlan.Trim(), IncludeSfps, IncludeAllPorts,
+        string.Join(";", InputItems.Select(i => i.Path).Order(StringComparer.OrdinalIgnoreCase)));
 
     public void AddInputPaths(IEnumerable<string?> newPaths)
     {
@@ -519,16 +693,53 @@ public partial class MainViewModel : UiOperation
         Analysis = result;
         Diagram = result.Layout;
         Graph = result.Graph;
+        HasAnalysis = result.Switches.Count > 0;
+        Sources.Clear();
+        foreach (var source in result.Sources) Sources.Add(source);
+        SourceProblemCount = result.Sources.Count(s => s.IsProblem);
+        _analyzedSignature = Signature();
+        IsAnalysisStale = false;
         Refresh();
         if (result.Notes.Count > 0)
         {
             var notesText = string.Join(Environment.NewLine, result.Notes);
             Logs += (RedactSecretsInLogs ? SecretRedactor.Redact(notesText) : notesText) + Environment.NewLine;
         }
-        Status = $"{result.Switches.Count} inventory rows · {result.Ports.Count} neighbor ports · {result.Sfps.Count} SFPs · {result.Vlans.Count} VLANs · {result.AuditFindings.Count} audit findings · {result.Layout.Links.Count} topology wires";
+        Status = $"{result.Switches.Count} inventory rows · {result.Ports.Count} neighbor ports · {result.Sfps.Count} SFPs · {result.Vlans.Count} VLANs · {result.AuditFindings.Count} readiness findings · {result.Layout.Links.Count} topology wires";
+        if (SourceProblemCount > 0)
+        {
+            Status += $" · {SourceProblemCount} file{(SourceProblemCount == 1 ? "" : "s")} need attention (Sources & log)";
+            StatusKind = StatusKind.Warning;
+        }
     }
 
-    partial void OnSearchChanged(string value) => Refresh();
+    void ClearAnalysis()
+    {
+        Analysis = null;
+        Diagram = null;
+        Graph = null;
+        HasAnalysis = false;
+        _analyzedSignature = null;
+        IsAnalysisStale = false;
+        Refresh();
+    }
+
+    /// <summary>Small result sets filter on every keystroke; large ones wait for a short pause in typing.</summary>
+    partial void OnSearchChanged(string value)
+    {
+        if (Analysis is not { } a || a.Switches.Count + a.Ports.Count + a.AllPorts.Count + a.Sfps.Count < 4000)
+        {
+            Refresh();
+            return;
+        }
+        if (_searchTimer is null)
+        {
+            _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); Refresh(); };
+        }
+        _searchTimer.Stop();
+        _searchTimer.Start();
+    }
 
     bool Matches(string value) => string.IsNullOrWhiteSpace(Search) || value.Contains(Search, StringComparison.OrdinalIgnoreCase);
 
@@ -543,6 +754,11 @@ public partial class MainViewModel : UiOperation
         PortChannels.Clear();
         AuditFindings.Clear();
 
+        EmptyTableText = Analysis is null
+            ? "Add capture sources, then choose Analyze captures to fill this table."
+            : !string.IsNullOrWhiteSpace(Search)
+                ? $"No rows match \"{Search.Trim()}\". Clear the filter to see every row."
+                : "The analyzed captures hold no rows for this table.";
         if (Analysis is not { } a) return;
 
         foreach (var s in a.Switches.Where(s => Matches($"{s.Hostname} {s.IpAddress} {s.Model} {s.Location} {s.StackRole} {s.BootMode} {s.SrNo}")))
@@ -559,29 +775,48 @@ public partial class MainViewModel : UiOperation
             Capacities.Add(c);
         foreach (var pc in a.PortChannels.Where(pc => Matches($"{pc.Hostname} {pc.BundleId} {pc.MemberPorts} {pc.PeerHostname} {pc.ProtocolMode}")))
             PortChannels.Add(pc);
-        foreach (var af in a.AuditFindings.Where(af => Matches($"{af.Severity} {af.Category} {af.Hostname} {af.Target} {af.Finding}")))
+        foreach (var af in a.AuditFindings.Where(af => Matches($"{af.Severity} {af.Category} {af.Hostname} {af.Target} {af.Finding}"))
+                                          .OrderBy(af => af.Severity switch { "Critical" => 0, "Warning" => 1, _ => 2 }))
             AuditFindings.Add(af);
     }
 
     public Task AnalyzeAsync() => RunAsync(async token =>
     {
         if (string.IsNullOrWhiteSpace(Site))
-            throw new ArgumentException("Location name is required before analyzing captures.");
+            throw new ArgumentException("Enter a location name before analyzing captures. It labels every row in the reports.");
 
         var inputs = InputPaths.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (inputs.Length == 0)
-            throw new ArgumentException("Select at least one capture file, ZIP archive, or folder first.");
+            throw new ArgumentException("Add at least one capture file, ZIP archive or folder first.");
 
         string? normalizedMgmtVlan = NormalizeMgmtVlan(ManagementVlan);
         Logs = "";
         Status = "Scanning capture sources...";
         var options = Options;
         var messages = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        var result = await Task.Run(() => HandoverAnalysis.FromFiles(inputs, options, message =>
+        HandoverAnalysis result;
+        bool finished = false; // progress posted after the run ends must not overwrite the final status
+        try
         {
-            messages.Enqueue(message);
-            Dispatcher.UIThread.Post(() => Status = message);
-        }, token), token);
+            result = await Task.Run(() => HandoverAnalysis.FromFiles(inputs, options, message =>
+            {
+                messages.Enqueue(message);
+                Dispatcher.UIThread.Post(() => { if (!finished) Status = message; });
+            }, token), token);
+            finished = true;
+        }
+        catch (CaptureSourceException ex)
+        {
+            finished = true;
+            // Show why each file was rejected instead of keeping tables from an older run.
+            ClearAnalysis();
+            Sources.Clear();
+            foreach (var source in ex.Sources) Sources.Add(source);
+            SourceProblemCount = ex.Sources.Count(s => s.IsProblem);
+            Logs = string.Join(Environment.NewLine, messages) + Environment.NewLine;
+            SelectedTabIndex = SourcesTabIndex;
+            throw;
+        }
         token.ThrowIfCancellationRequested();
         var logText = string.Join(Environment.NewLine, messages) + (messages.IsEmpty ? "" : Environment.NewLine);
         Logs = RedactSecretsInLogs ? SecretRedactor.Redact(logText) : logText;
@@ -626,10 +861,20 @@ public partial class MainViewModel : UiOperation
 
     public Task CaptureAsync() => RunAsync(async token =>
     {
-        if (string.IsNullOrWhiteSpace(Site)) throw new ArgumentException("Enter a site location in the top bar first.");
+        var nl = Environment.NewLine;
+        if (string.IsNullOrWhiteSpace(Site))
+            throw new ArgumentException("Enter a location name on the Handover Workspace page first. It labels every captured device.");
+        var parsed = IpTargetParser.Parse(Seed);
+        if (parsed.Invalid.Count > 0)
+            throw new ArgumentException("Fix these seed entries before starting:" + nl
+                + string.Join(nl, parsed.Invalid.Take(8).Select(i => $"• {i.Entry}: {i.Reason}"))
+                + (parsed.Invalid.Count > 8 ? $"{nl}• …and {parsed.Invalid.Count - 8} more." : ""));
+        var seeds = parsed.Targets;
+        if (seeds.Count == 0) throw new ArgumentException("Enter at least one seed IP, hostname, CIDR or IP range.");
+        if (seeds.Count > 512) throw new ArgumentException($"The seeds expand to {seeds.Count:N0} devices; one run is limited to 512. Narrow the ranges.");
+        try { BoundedLiveCapture.InScope("192.0.2.1", SubnetFilter); }
+        catch (ArgumentException) { throw new ArgumentException($"Subnet limit '{SubnetFilter.Trim()}' is not valid. Use an IPv4 CIDR such as 10.1.0.0/16, a prefix such as 10.1., or leave it blank."); }
         var options = Options;
-        var seeds = IpTargetParser.ExpandTargets(Seed);
-        if (seeds.Count == 0) throw new ArgumentException("Enter at least one seed IP, CIDR, or IP range.");
 
         var credPool = new List<DeviceCredentials>();
         if (!string.IsNullOrWhiteSpace(Username) && !string.IsNullOrEmpty(Password))
@@ -647,27 +892,61 @@ public partial class MainViewModel : UiOperation
         if (credPool.Count == 0)
             throw new ArgumentException("Enter SSH credentials or unlock the Credential Vault with saved profiles.");
 
+        if (_captureDirIsAuto) SetCaptureDirectory(NewCaptureDirectory());
+        CaptureResults.Clear();
+        HasCaptureResults = false;
+        CaptureSummary = "";
+
         var service = new BoundedLiveCapture(new SshTelnetSessionFactory());
+        bool finished = false;
         var result = await service.RunAsync(seeds, credPool, CaptureDirectory,
             new((int)Workers, (int)MaxHops, Traverse: Traverse, IncludeAps: IncludeAps, SubnetFilter: SubnetFilter),
-            message => Dispatcher.UIThread.Post(() => Status = message), token);
+            message => Dispatcher.UIThread.Post(() => { if (!finished) Status = message; }), token);
+        finished = true;
         foreach (var e in result.Errors) AddLog(e);
-        InputPaths = string.Join(Environment.NewLine, result.Files);
-        if (result.Files.Count == 0) throw new IOException("No complete captures were collected. Inspect Evidence log.");
-        CurrentPage = "Workspace";
+        foreach (var d in result.Devices) CaptureResults.Add(d);
+        HasCaptureResults = CaptureResults.Count > 0;
+
+        int ok = result.Devices.Count(d => !d.IsProblem);
+        var problems = result.Devices.Where(d => d.IsProblem).GroupBy(d => d.Status).Select(g => $"{g.Count()} {g.Key.ToLowerInvariant()}").ToList();
+        CaptureSummary = $"{ok} of {result.Devices.Count} device{(result.Devices.Count == 1 ? "" : "s")} captured" + (problems.Count > 0 ? " · " + string.Join(" · ", problems) : "");
+        if (result.Errors.Any(e => e.Contains("limit", StringComparison.OrdinalIgnoreCase)))
+            CaptureSummary += " · device limit reached";
+
+        if (result.Files.Count == 0)
+            throw new IOException($"No device was captured ({CaptureSummary}). The table on this page lists each device and the reason.");
+        InputPaths = string.Join(nl, result.Files);
         SetAnalysis(await Task.Run(() => HandoverAnalysis.FromFiles(result.Files, options, token: token), token));
+        if (problems.Count == 0)
+        {
+            CurrentPage = "Workspace";
+        }
+        else
+        {
+            StatusKind = StatusKind.Warning;
+            ShowAlert("Capture Finished With Problems",
+                $"{CaptureSummary}.{nl}{nl}The captured devices are analyzed in the Handover Workspace. The table on this page lists the devices that failed and why.",
+                isError: false);
+        }
     });
+
+    [RelayCommand]
+    private void ViewWorkspace() => CurrentPage = "Workspace";
 
     public Task ExportAsync(string path, string kind) => RunAsync(async token =>
     {
         if (kind == "captures")
         {
+            if (!Directory.Exists(CaptureDirectory) || !Directory.EnumerateFiles(CaptureDirectory).Any())
+                throw new ArgumentException("This capture folder has no captures yet. Run a live capture first, or pick the folder of an earlier run.");
             await Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
                 ZipArchiveService.CreateBackupsZip(CaptureDirectory, path);
             }, token);
             Status = "Captured logs exported: " + Path.GetFileName(path);
+            LastExportPath = path;
+            HasLastExport = true;
             return;
         }
         var analysis = Analysis ?? throw new InvalidOperationException("Analyze captures first.");
@@ -685,8 +964,42 @@ public partial class MainViewModel : UiOperation
             }
         }, token);
         Status = "Export saved: " + Path.GetFileName(path);
+        LastExportPath = path;
+        HasLastExport = true;
     });
 
+    [RelayCommand]
+    private void OpenLastExport()
+    {
+        if (!string.IsNullOrEmpty(LastExportPath)) Reveal(LastExportPath, selectFile: true);
+    }
+
+    [RelayCommand]
+    private void OpenCaptureFolder()
+    {
+        if (Directory.Exists(CaptureDirectory)) Reveal(CaptureDirectory, selectFile: false);
+        else ShowAlert("Folder Not Created Yet", "The capture folder is created when a live capture starts.", isError: false);
+    }
+
+    /// <summary>Opens the system file manager at a file (selected) or folder.</summary>
+    void Reveal(string path, bool selectFile)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+                Process.Start(new ProcessStartInfo("explorer.exe", selectFile ? $"/select,\"{path}\"" : $"\"{path}\"") { UseShellExecute = false });
+            else if (OperatingSystem.IsMacOS())
+                Process.Start("open", selectFile ? ["-R", path] : [path]);
+            else
+                Process.Start("xdg-open", selectFile ? Path.GetDirectoryName(path)! : path);
+        }
+        catch (Exception ex)
+        {
+            ShowAlert("Could Not Open Folder", ex.Message, isError: false);
+        }
+    }
+
+    [RelayCommand]
     public void ResetLayout()
     {
         if (Analysis is { } a && !IsBusy)

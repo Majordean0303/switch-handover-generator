@@ -57,3 +57,22 @@ public class AuditFinding
     public string Finding { get; set; } = "";
     public string Recommendation { get; set; } = "";
 }
+
+/// <summary>What happened to one capture file (or one selected source) during analysis.</summary>
+public class SourceResult
+{
+    public const string Parsed = "Parsed";
+    public const string NotRecognised = "Not recognised";
+    public const string Duplicate = "Duplicate";
+    public const string Skipped = "Skipped";
+    public const string Failed = "Failed";
+
+    /// <summary>The item the user selected: a file, folder or ZIP name.</summary>
+    public string Source { get; set; } = "";
+    /// <summary>The file that was read; inside a folder or ZIP this differs from <see cref="Source"/>.</summary>
+    public string File { get; set; } = "";
+    public string Status { get; set; } = Parsed;
+    public string Hostname { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public bool IsProblem => Status != Parsed;
+}

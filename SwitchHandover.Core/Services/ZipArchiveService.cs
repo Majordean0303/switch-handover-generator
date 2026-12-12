@@ -208,7 +208,15 @@ public static class ZipArchiveService
                             string subDir = Path.Combine(tempExtractionRoot, Path.GetFileNameWithoutExtension(file) + "_" + Guid.NewGuid().ToString("N")[..8]);
                             resolved.AddRange(ExtractConfigsFromZip(file, subDir, log, token: token));
                         }
-                        else if (!ExcludedExtensions.Contains(ext) && !Path.GetFileName(file).StartsWith("._", StringComparison.Ordinal))
+                        else if (Path.GetFileName(file).StartsWith("._", StringComparison.Ordinal))
+                        {
+                            // macOS resource fork: never a capture, not worth reporting.
+                        }
+                        else if (ExcludedExtensions.Contains(ext))
+                        {
+                            log?.Invoke("Skipped", file);
+                        }
+                        else
                         {
                             resolved.Add(file);
                         }
@@ -221,6 +229,10 @@ public static class ZipArchiveService
                 {
                     string subDir = Path.Combine(tempExtractionRoot, Path.GetFileNameWithoutExtension(path) + "_" + Guid.NewGuid().ToString("N")[..8]);
                     resolved.AddRange(ExtractConfigsFromZip(path, subDir, log, token: token));
+                }
+                else if (ExcludedExtensions.Contains(Path.GetExtension(path)))
+                {
+                    log?.Invoke("Skipped", path);
                 }
                 else
                 {

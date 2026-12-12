@@ -28,6 +28,9 @@ public sealed record HandoverAnalysis(
     List<PortChannelSummary> PortChannels,
     List<AuditFinding> AuditFindings)
 {
+    /// <summary>Per-file outcome of the analysis: parsed, skipped, duplicate, not recognised or failed.</summary>
+    public List<SourceResult> Sources { get; init; } = [];
+
     public void ExportExcel(string path, string type = "both") =>
         WriteAtomic(path, p => HandoverExcelExporter.ExportExcel(p, type, Switches, Ports, Sfps, AllPorts, Vlans, Capacities, PortChannels, AuditFindings));
 
@@ -84,53 +87,99 @@ public sealed record HandoverAnalysis(
         finally { File.Delete(temp); }
     }
 
+    public const int MaxCaptureFiles = 1000;
+    public const long MaxFileBytes = 256L * 1024 * 1024;
+    public const long MaxTotalBytes = 2048L * 1024 * 1024;
+
+    /// <summary>
+    /// Parses every selected capture. A file that cannot be read or parsed is reported in
+    /// <see cref="Sources"/> and skipped; the run only fails when no file yields a device.
+    /// </summary>
     public static HandoverAnalysis FromFiles(IEnumerable<string> paths, AnalysisOptions options, Action<string>? log = null, CancellationToken token = default)
     {
         if (string.IsNullOrWhiteSpace(options.Location))
             throw new ArgumentException("A site location is required.");
-        var source = paths.ToArray();
-        if (source.Length == 0 || source.Any(p => !File.Exists(p) && !Directory.Exists(p)))
-            throw new FileNotFoundException("Select existing captures, archives or folders.");
+        var source = paths.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToArray();
+        if (source.Length == 0)
+            throw new FileNotFoundException("Select at least one capture file, ZIP archive or folder.");
         var temporary = Path.Combine(Path.GetTempPath(), "SwitchHandover", Guid.NewGuid().ToString("N"));
         try
         {
             var notes = new List<string>();
+            var sources = new List<SourceResult>();
+            var files = new List<(string File, string Source)>();
             log?.Invoke("Scanning capture sources...");
-            var files = ZipArchiveService.ResolveAllFiles(source, temporary, (category, message) => { log?.Invoke(category + ": " + message); if (category == "Error") notes.Add(message); }, token);
-            token.ThrowIfCancellationRequested();
-            if (files.Count > 1000)
-                throw new InvalidDataException("Capture limit is 1,000 files.");
-            if (files.Count == 0)
-                throw new InvalidDataException("No readable capture files found.");
-            var switches = new List<SwitchDetails>();
-            var ports = new List<PortMapping>();
-            var sfps = new List<SfpInventory>();
-            var allPorts = new List<PortMapping>();
-            var vlans = new List<VlanSummary>();
-            var portChannels = new List<PortChannelSummary>();
-            var backups = new List<ParsedBackup>();
 
-            long totalBytes = 0;
-            const long maxFileBytes = 256L * 1024 * 1024;
-            const long maxTotalBytes = 2048L * 1024 * 1024;
-            foreach (var file in files)
+            foreach (var input in source)
             {
                 token.ThrowIfCancellationRequested();
-                var info = new FileInfo(file);
-                totalBytes += info.Length;
-                if (info.Length > maxFileBytes)
+                var sourceName = DisplayName(input);
+                if (!File.Exists(input) && !Directory.Exists(input))
                 {
-                    double fileMb = info.Length / (1024.0 * 1024.0);
-                    throw new InvalidDataException($"File '{Path.GetFileName(file)}' ({fileMb:F1} MiB) exceeds the 256 MiB per-file limit.");
+                    sources.Add(new() { Source = sourceName, File = input, Status = SourceResult.Failed, Detail = "Path not found. It may have been moved, renamed or deleted." });
+                    log?.Invoke("Error: path not found: " + input);
+                    continue;
                 }
-                if (totalBytes > maxTotalBytes)
+                try
                 {
-                    double totalGb = totalBytes / (1024.0 * 1024.0 * 1024.0);
-                    throw new InvalidDataException($"Total capture size ({totalGb:F2} GiB across {files.Count} files) exceeds the 2 GiB total limit. Clear unused folders or narrow the selection.");
+                    var resolved = ZipArchiveService.ResolveAllFiles([input], temporary, (category, message) =>
+                    {
+                        if (category == "Skipped")
+                        {
+                            sources.Add(new() { Source = sourceName, File = Path.GetFileName(message), Status = SourceResult.Skipped, Detail = "Not a capture file type (" + Path.GetExtension(message) + ")." });
+                            return;
+                        }
+                        log?.Invoke(category + ": " + message);
+                        if (category == "Error") notes.Add(message);
+                    }, token);
+                    if (resolved.Count == 0 && Directory.Exists(input))
+                        sources.Add(new() { Source = sourceName, File = sourceName, Status = SourceResult.Skipped, Detail = "Folder contains no capture files." });
+                    else if (resolved.Count == 0 && ZipArchiveService.IsZipFile(input))
+                        sources.Add(new() { Source = sourceName, File = sourceName, Status = SourceResult.Skipped, Detail = "ZIP contains no capture files." });
+                    files.AddRange(resolved.Select(f => (f, sourceName)));
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    sources.Add(new() { Source = sourceName, File = sourceName, Status = SourceResult.Failed, Detail = ex.Message });
                 }
             }
+            token.ThrowIfCancellationRequested();
+            if (files.Count > MaxCaptureFiles)
+                throw new InvalidDataException($"The selection holds {files.Count:N0} capture files; the limit is {MaxCaptureFiles:N0}. Select fewer folders.");
 
-            var perFileResults = new FileParseOutput[files.Count];
+            // Size guards: an oversized file is skipped rather than failing the whole run.
+            long totalBytes = 0;
+            var readable = new List<(string File, string Source)>();
+            foreach (var entry in files)
+            {
+                long length;
+                try { length = new FileInfo(entry.File).Length; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    sources.Add(new() { Source = entry.Source, File = Path.GetFileName(entry.File), Status = SourceResult.Failed, Detail = ex.Message });
+                    continue;
+                }
+                if (length == 0)
+                {
+                    sources.Add(new() { Source = entry.Source, File = Path.GetFileName(entry.File), Status = SourceResult.Skipped, Detail = "File is empty." });
+                    continue;
+                }
+                if (length > MaxFileBytes)
+                {
+                    sources.Add(new() { Source = entry.Source, File = Path.GetFileName(entry.File), Status = SourceResult.Skipped, Detail = $"File is {length / (1024.0 * 1024.0):F1} MiB; the per-file limit is 256 MiB." });
+                    continue;
+                }
+                if (totalBytes + length > MaxTotalBytes)
+                {
+                    sources.Add(new() { Source = entry.Source, File = Path.GetFileName(entry.File), Status = SourceResult.Skipped, Detail = "Total selection passed the 2 GiB limit; narrow the selection." });
+                    continue;
+                }
+                totalBytes += length;
+                readable.Add(entry);
+            }
+
+            var perFileResults = new FileParseOutput[readable.Count];
             int completed = 0;
             var parallelOptions = new ParallelOptions
             {
@@ -138,54 +187,79 @@ public sealed record HandoverAnalysis(
                 CancellationToken = token
             };
 
-            Parallel.For(0, files.Count, parallelOptions, i =>
+            Parallel.For(0, readable.Count, parallelOptions, i =>
             {
                 token.ThrowIfCancellationRequested();
-                var file = files[i];
-                var text = File.ReadAllText(file);
-                token.ThrowIfCancellationRequested();
-
-                var item = new FileParseOutput();
-                var isAp = Regex.IsMatch(text, @"Device Type:\s*AP\b|^\s*AP Name\s*:", RegexOptions.Multiline | RegexOptions.IgnoreCase);
-                if (isAp)
+                var (file, sourceName) = readable[i];
+                var item = new FileParseOutput { File = file, Source = sourceName };
+                try
                 {
-                    item.Switches.AddRange(new APHandoverParser(text, options.Location, options.LocationType).ParseDeviceDetails());
+                    item.LastWrite = File.GetLastWriteTimeUtc(file);
+                    ParseOne(File.ReadAllText(file), Path.GetFileName(file), item, options, log, token);
                 }
-                else
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
                 {
-                    var parser = new SwitchHandoverParser(text, options.Location, options.LocationType, options.ManagementVlan);
-                    item.Switches.AddRange(parser.ParseSwitchDetails());
-                    token.ThrowIfCancellationRequested();
-                    item.Ports.AddRange(parser.ParsePortMapping());
-                    token.ThrowIfCancellationRequested();
-                    if (options.IncludeSfps)
-                        item.Sfps.AddRange(parser.ParseSfpInventory());
-                    token.ThrowIfCancellationRequested();
-                    var fileAllPorts = parser.ParsePortMapping(true);
-                    if (options.IncludeAllPorts)
-                        item.AllPorts.AddRange(fileAllPorts);
-                    token.ThrowIfCancellationRequested();
-                    item.Vlans.AddRange(parser.ParseVlans());
-                    item.PortChannels.AddRange(parser.ParsePortChannels(fileAllPorts));
-                    token.ThrowIfCancellationRequested();
-                    try
-                    {
-                        item.Backup = new ConfigParser().ParseText(text, Path.GetFileName(file));
-                    }
-                    catch (RegexMatchTimeoutException)
-                    {
-                        log?.Invoke($"Note: ConfigParser timed out on {Path.GetFileName(file)}; primary switch parser output retained.");
-                    }
+                    item.Error = ex is RegexMatchTimeoutException ? "Parsing timed out; the file may not be a Cisco capture." : ex.Message;
                 }
-
                 perFileResults[i] = item;
                 int done = Interlocked.Increment(ref completed);
-                log?.Invoke($"Parsed ({done}/{files.Count}) {Path.GetFileName(file)}");
+                log?.Invoke($"Parsed ({done}/{readable.Count}) {Path.GetFileName(file)}");
             });
+            token.ThrowIfCancellationRequested();
 
+            // Classify each file, then keep only the newest capture of a device captured more than once.
+            var usable = new List<FileParseOutput>();
             foreach (var item in perFileResults)
             {
-                if (item is null) continue;
+                var row = new SourceResult { Source = item.Source, File = Path.GetFileName(item.File) };
+                item.Result = row;
+                sources.Add(row);
+                if (item.Error is not null)
+                {
+                    row.Status = SourceResult.Failed;
+                    row.Detail = item.Error;
+                    continue;
+                }
+                var hosts = item.Switches.Select(s => s.Hostname).Where(Known).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                if (hosts.Length == 0 && item.Ports.Count == 0)
+                {
+                    row.Status = SourceResult.NotRecognised;
+                    row.Detail = "No hostname or interface data found. Check that the file holds the commands on the Command Reference page.";
+                    continue;
+                }
+                row.Hostname = string.Join(", ", hosts);
+                row.Detail = Summary(item);
+                usable.Add(item);
+            }
+            foreach (var group in usable.Where(u => u.Result!.Hostname.Length > 0).GroupBy(u => HostKey.Of(u.Result!.Hostname), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            {
+                var keep = group.OrderByDescending(u => u.LastWrite).ThenBy(u => u.File, StringComparer.OrdinalIgnoreCase).First();
+                foreach (var dup in group.Where(u => !ReferenceEquals(u, keep)))
+                {
+                    dup.Result!.Status = SourceResult.Duplicate;
+                    dup.Result.Detail = $"Same device as {Path.GetFileName(keep.File)}; the newer capture was used.";
+                    usable.Remove(dup);
+                }
+            }
+
+            if (usable.Count == 0)
+            {
+                var problems = sources.Where(s => s.IsProblem).ToList();
+                var lines = problems.Take(5).Select(p => $"• {p.File}: {p.Status}. {p.Detail}");
+                var more = problems.Count > 5 ? $"{Environment.NewLine}• …and {problems.Count - 5} more." : "";
+                throw new CaptureSourceException("No Cisco switch or AP data was found in the selection." + Environment.NewLine + string.Join(Environment.NewLine, lines) + more, sources);
+            }
+
+            var switches = new List<SwitchDetails>();
+            var ports = new List<PortMapping>();
+            var sfps = new List<SfpInventory>();
+            var allPorts = new List<PortMapping>();
+            var vlans = new List<VlanSummary>();
+            var portChannels = new List<PortChannelSummary>();
+            var backups = new List<ParsedBackup>();
+            foreach (var item in usable)
+            {
                 switches.AddRange(item.Switches);
                 ports.AddRange(item.Ports);
                 sfps.AddRange(item.Sfps);
@@ -195,7 +269,9 @@ public sealed record HandoverAnalysis(
                 if (item.Backup is not null)
                     backups.Add(item.Backup);
             }
-            token.ThrowIfCancellationRequested();
+            foreach (var s in sources.Where(s => s.IsProblem))
+                notes.Add($"{s.Status}: {s.File}: {s.Detail}");
+
             var ipDirectory = switches
                 .Where(s => Known(s.Hostname) && ValidIp(s.IpAddress))
                 .GroupBy(s => HostKey.Of(s.Hostname), StringComparer.OrdinalIgnoreCase)
@@ -207,13 +283,72 @@ public sealed record HandoverAnalysis(
                 if (!ValidIp(p.NeighbourDeviceIp) && ipDirectory.TryGetValue(HostKey.Of(p.NeighbourHostname), out var ip))
                     p.NeighbourDeviceIp = ip;
             }
-            return Build(switches, ports, sfps, allPorts, backups, notes, vlans, portChannels, token);
+            var ordered = sources.OrderBy(s => s.IsProblem ? 0 : 1).ThenBy(s => s.Source, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.File, StringComparer.OrdinalIgnoreCase).ToList();
+            return Build(switches, ports, sfps, allPorts, backups, notes, vlans, portChannels, token) with { Sources = ordered };
         }
         finally { if (Directory.Exists(temporary)) Directory.Delete(temporary, true); }
     }
 
+    static void ParseOne(string text, string fileName, FileParseOutput item, AnalysisOptions options, Action<string>? log, CancellationToken token)
+    {
+        var isAp = Regex.IsMatch(text, @"Device Type:\s*AP\b|^\s*AP Name\s*:", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        if (isAp)
+        {
+            item.Switches.AddRange(new APHandoverParser(text, options.Location, options.LocationType).ParseDeviceDetails());
+            return;
+        }
+        var parser = new SwitchHandoverParser(text, options.Location, options.LocationType, options.ManagementVlan);
+        item.Switches.AddRange(parser.ParseSwitchDetails());
+        token.ThrowIfCancellationRequested();
+        item.Ports.AddRange(parser.ParsePortMapping());
+        token.ThrowIfCancellationRequested();
+        if (options.IncludeSfps)
+            item.Sfps.AddRange(parser.ParseSfpInventory());
+        token.ThrowIfCancellationRequested();
+        var fileAllPorts = parser.ParsePortMapping(true);
+        item.PortCount = fileAllPorts.Count;
+        if (options.IncludeAllPorts)
+            item.AllPorts.AddRange(fileAllPorts);
+        token.ThrowIfCancellationRequested();
+        item.Vlans.AddRange(parser.ParseVlans());
+        item.PortChannels.AddRange(parser.ParsePortChannels(fileAllPorts));
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            item.Backup = new ConfigParser().ParseText(text, fileName);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            log?.Invoke($"Note: ConfigParser timed out on {fileName}; primary switch parser output retained.");
+        }
+    }
+
+    static string Summary(FileParseOutput item)
+    {
+        var parts = new List<string>();
+        bool ap = item.Switches.Any(s => s.DeviceType.Contains("AP", StringComparison.OrdinalIgnoreCase));
+        if (ap) parts.Add("Access point");
+        else if (item.Switches.Count > 1) parts.Add($"{item.Switches.Count}-member stack");
+        else parts.Add("Switch");
+        if (item.PortCount > 0) parts.Add($"{item.PortCount} ports");
+        if (item.Ports.Count > 0) parts.Add($"{item.Ports.Count} neighbours");
+        if (item.Vlans.Count > 0) parts.Add($"{item.Vlans.Count} VLANs");
+        if (!ap && item.Switches.Count > 0 && item.Switches.All(s => !Known(s.Model)))
+            parts.Add("no show version / inventory output");
+        return string.Join(" · ", parts);
+    }
+
+    static string DisplayName(string path) =>
+        Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } name ? name : path;
+
     private sealed class FileParseOutput
     {
+        public string File { get; init; } = "";
+        public string Source { get; init; } = "";
+        public DateTime LastWrite { get; set; }
+        public string? Error { get; set; }
+        public int PortCount { get; set; }
+        public SourceResult? Result { get; set; }
         public List<SwitchDetails> Switches { get; } = [];
         public List<PortMapping> Ports { get; } = [];
         public List<SfpInventory> Sfps { get; } = [];

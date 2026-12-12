@@ -15,6 +15,8 @@ try
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
     var options = new AnalysisOptions(Value("--location") ?? throw new ArgumentException("--location required."), Value("--location-type") ?? "Branch", Value("--mgmt-vlan"), !args.Contains("--no-sfp"), !args.Contains("--no-all-ports"));
     var analysis = HandoverAnalysis.FromFiles(inputs, options, token: cts.Token);
+    foreach (var problem in analysis.Sources.Where(s => s.IsProblem))
+        Console.Error.WriteLine($"{problem.Status}: {problem.File}: {problem.Detail}");
     foreach (var pair in new (string, Action<string>)[]
     {
         ("--excel", p => analysis.ExportExcel(p)),
@@ -34,4 +36,5 @@ try
     return 0;
 }
 catch (OperationCanceledException) { Console.Error.WriteLine("Canceled."); return 130; }
+catch (CaptureSourceException ex) { Console.Error.WriteLine(ex.Message); return 2; }
 catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }

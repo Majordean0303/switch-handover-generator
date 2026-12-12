@@ -1,11 +1,26 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 namespace SwitchHandover.Core.Services;
 
 public sealed record CaptureOptions(int Workers = 5, int MaxHops = 8, int MaxDevices = 512, bool Traverse = true, bool IncludeAps = true, string SubnetFilter = "");
-public sealed record CaptureResult(List<string> Files, List<string> Errors);
+public sealed record CaptureResult(List<string> Files, List<string> Errors)
+{
+    /// <summary>One row per device the run tried to reach, in discovery order.</summary>
+    public List<DeviceCaptureResult> Devices { get; init; } = [];
+}
+
+/// <summary>Outcome for one live-capture target.</summary>
+public sealed record DeviceCaptureResult(string Ip, string Hostname, int Hop, string Status, string Detail)
+{
+    public const string Captured = "Captured";
+    public const string AuthFailed = "Login failed";
+    public const string Unreachable = "Unreachable";
+    public const string Failed = "Failed";
+    public bool IsProblem => Status != Captured;
+}
 public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
 {
     public static readonly string[] SwitchCommands = ["show version", "show inventory", "show idprom backplane", "show env power", "show environment", "show vlan brief", "show ip interface brief", "show interfaces status", "show cdp neighbors detail", "show lldp neighbors detail", "show running-config"];
@@ -30,15 +45,21 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
         var layer = first.Select(ip => (Ip: ip, IsAp: false)).ToList();
         var files = new ConcurrentBag<string>();
         var errors = new ConcurrentBag<string>();
+        var devices = new ConcurrentBag<(int Order, DeviceCaptureResult Result)>();
+        var preferred = new StrongBox<int>(0);
+        int order = 0;
         for (int depth = 0; layer.Count > 0 && depth <= options.MaxHops; depth++)
         {
             token.ThrowIfCancellationRequested();
             var peers = new ConcurrentBag<(string Ip, bool IsAp)>();
             await Parallel.ForEachAsync(layer, new ParallelOptions { MaxDegreeOfParallelism = options.Workers, CancellationToken = token }, async (target, ct) =>
             {
+                int myOrder = Interlocked.Increment(ref order);
+                string hostname = "";
                 try
                 {
-                    await using var session = await ConnectWithFallbackAsync(target.Ip, credentialsPool, ct);
+                    await using var session = await ConnectWithFallbackAsync(target.Ip, credentialsPool, preferred, ct);
+                    hostname = session.Hostname;
                     var text = new StringBuilder($"Device IP: {target.Ip}\nDevice Type: {(target.IsAp ? "AP" : "Switch")}\nProtocol: SSH\n");
                     var cdp = "";
                     var lldp = "";
@@ -58,12 +79,17 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
                     await AtomicFile.WriteAsync(path, text.ToString(), ct);
                     files.Add(path);
                     log?.Invoke(target.Ip + ": capture saved.");
+                    devices.Add((myOrder, new(target.Ip, hostname, depth, DeviceCaptureResult.Captured, Path.GetFileName(path))));
                     if (options.Traverse && !target.IsAp)
                     foreach (var p in ParsePeers(cdp, lldp))
                     if ((!p.IsAp || options.IncludeAps) && InScope(p.Ip, options.SubnetFilter))
                         peers.Add(p);
                 }
-                catch (Exception ex) when (!token.IsCancellationRequested) { errors.Add(target.Ip + ": " + ex.GetType().Name + ": " + ex.Message); }
+                catch (Exception ex) when (!token.IsCancellationRequested)
+                {
+                    errors.Add(target.Ip + ": " + ex.GetType().Name + ": " + ex.Message);
+                    devices.Add((myOrder, new(target.Ip, hostname, depth, Classify(ex), ex.Message)));
+                }
             });
             var next = new List<(string Ip, bool IsAp)>();
             if (depth < options.MaxHops)
@@ -83,30 +109,53 @@ public sealed class BoundedLiveCapture(ICommandSessionFactory factory)
             }
             layer = next;
         }
-        return new(files.Order().ToList(), errors.ToList());
+        return new(files.Order().ToList(), errors.ToList())
+        {
+            Devices = devices.OrderBy(d => d.Result.Hop).ThenBy(d => d.Order).Select(d => d.Result).ToList()
+        };
     }
 
-    private async Task<ICommandSession> ConnectWithFallbackAsync(string host, IReadOnlyList<DeviceCredentials> credentialsPool, CancellationToken token)
+    /// <summary>
+    /// Tries the credential that last worked first, so a site where one profile fits every switch
+    /// does not burn failed logins (and risk AAA lockouts) on the other profiles.
+    /// </summary>
+    private async Task<ICommandSession> ConnectWithFallbackAsync(string host, IReadOnlyList<DeviceCredentials> credentialsPool, StrongBox<int> preferred, CancellationToken token)
     {
         Exception? lastAuthFailure = null;
-        for (int i = 0; i < credentialsPool.Count; i++)
+        int start = Volatile.Read(ref preferred.Value);
+        for (int attempt = 0; attempt < credentialsPool.Count; attempt++)
         {
             token.ThrowIfCancellationRequested();
+            int i = (start + attempt) % credentialsPool.Count;
+            bool last = attempt + 1 >= credentialsPool.Count;
             try
             {
-                return await factory.ConnectAsync(host, credentialsPool[i], new(false), token);
+                var session = await factory.ConnectAsync(host, credentialsPool[i], new(false), token);
+                Volatile.Write(ref preferred.Value, i);
+                return session;
             }
-            catch (UnauthorizedAccessException ex) when (i + 1 < credentialsPool.Count)
+            catch (UnauthorizedAccessException ex) when (!last)
             {
                 lastAuthFailure = ex;
             }
-            catch (Renci.SshNet.Common.SshAuthenticationException ex) when (i + 1 < credentialsPool.Count)
+            catch (Renci.SshNet.Common.SshAuthenticationException ex) when (!last)
             {
                 lastAuthFailure = ex;
             }
         }
         throw lastAuthFailure ?? new UnauthorizedAccessException($"All {credentialsPool.Count} credential profile(s) failed for {host}.");
     }
+
+    /// <summary>Maps a capture failure onto the plain-language status shown to the user.</summary>
+    public static string Classify(Exception ex) => ex switch
+    {
+        UnauthorizedAccessException or Renci.SshNet.Common.SshAuthenticationException => DeviceCaptureResult.AuthFailed,
+        System.Net.Sockets.SocketException or TimeoutException or Renci.SshNet.Common.SshOperationTimeoutException or Renci.SshNet.Common.SshConnectionException => DeviceCaptureResult.Unreachable,
+        IOException { InnerException: System.Net.Sockets.SocketException or TimeoutException } => DeviceCaptureResult.Unreachable,
+        IOException io when io.Message.StartsWith("Connection to", StringComparison.Ordinal) => DeviceCaptureResult.Unreachable,
+        _ => DeviceCaptureResult.Failed
+    };
+
     public static bool IsUsableDiscoveryAddress(string address) => NeighborDiscovery.IsUsableDiscoveryAddress(address);
 
     /// <summary>Crawlable infrastructure peers (switches, routers and optionally APs) from combined CDP/LLDP detail text.</summary>

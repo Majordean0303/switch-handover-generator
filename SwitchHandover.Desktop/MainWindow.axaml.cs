@@ -240,10 +240,39 @@ public partial class MainWindow : Window
         _model.AddInputPaths(files.Select(f => f.TryGetLocalPath()));
     });
 
+    // Adds to the selection like Files / ZIP and drag-and-drop; Clear or the source list removes items.
     async void Folder(object? s, RoutedEventArgs e) => await Guard(async () =>
     {
-        var dirs = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Capture folder", AllowMultiple = false });
-        if (dirs.Count > 0) _model.ReplaceInputPaths([dirs[0].TryGetLocalPath()]);
+        var dirs = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Capture folders", AllowMultiple = true });
+        if (dirs.Count > 0) _model.AddInputPaths(dirs.Select(d => d.TryGetLocalPath()));
+    });
+
+    async void CaptureFolder(object? s, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var dirs = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Save live captures in", AllowMultiple = false });
+        if (dirs.Count > 0 && dirs[0].TryGetLocalPath() is { } path) _model.CaptureDirectory = path;
+    });
+
+    async Task CopyText(string text, string done)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
+            _model.Status = done;
+        }
+    }
+
+    async void CopyLog(object? s, RoutedEventArgs e) => await Guard(() => CopyText(_model.Logs, "Evidence log copied to clipboard."));
+
+    async void CopyAlert(object? s, RoutedEventArgs e) =>
+        await Guard(() => CopyText(_model.AlertTitle + Environment.NewLine + _model.AlertMessage, "Message copied to clipboard."));
+
+    async void SaveLog(object? s, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var path = await FileDialogs.SaveAsync(this, $"Evidence_Log_{DateTime.Now:yyyyMMdd_HHmm}.txt", "txt");
+        if (path is null) return;
+        await SwitchHandover.Core.AtomicFile.WriteAsync(path, _model.Logs);
+        _model.Status = "Evidence log saved: " + Path.GetFileName(path);
     });
 
     async void SeedFile(object? s, RoutedEventArgs e) => await Guard(async () =>
@@ -258,14 +287,8 @@ public partial class MainWindow : Window
 
     async void Analyze(object? s, RoutedEventArgs e) => await _model.AnalyzeAsync();
     async void Capture(object? s, RoutedEventArgs e) => await _model.CaptureAsync();
-    async void CopyCommands(object? s, RoutedEventArgs e)
-    {
-        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-        {
-            await clipboard.SetTextAsync(_model.AllRequiredCommandsText);
-            _model.Status = "Required CLI commands copied to clipboard.";
-        }
-    }
+    async void CopyCommands(object? s, RoutedEventArgs e) =>
+        await Guard(() => CopyText(_model.AllRequiredCommandsText, "Required CLI commands copied to clipboard."));
 
     async Task Export(string kind, string filename, string? ext = null) => await Guard(async () =>
     {

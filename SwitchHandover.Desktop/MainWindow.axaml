@@ -16,6 +16,60 @@
         ExtendClientAreaTitleBarHeightHint="38"
         DragDrop.AllowDrop="True">
 
+  <Window.Styles>
+    <!-- Count shown after each workspace tab label -->
+    <Style Selector="TextBlock.tabCount">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Opacity" Value="0.7" />
+      <Setter Property="Margin" Value="6,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- Centered hint shown when a table has no rows -->
+    <Style Selector="TextBlock.emptyState">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="MaxWidth" Value="420" />
+      <Setter Property="Margin" Value="0,40,0,0" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <!-- Small coloured status / severity pill text -->
+    <Style Selector="Border.pill">
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="8,1" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.pill > TextBlock">
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="#EF4444" />
+    </Style>
+    <Style Selector="TextBlock.fieldError">
+      <Setter Property="Foreground" Value="#EF4444" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- Source summary pill: same look as the old static pill, now opens the source list -->
+    <Style Selector="Button.sourcePill">
+      <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrokeColorDefaultBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+  </Window.Styles>
+
   <Grid RowDefinitions="Auto,*">
     <!-- Top TitleBar / Header (38px extend-client-area, caption clearance set in code-behind) -->
     <Grid x:Name="TitleBar" Grid.Row="0" Height="38" ColumnDefinitions="*,Auto"
@@ -137,7 +191,7 @@
           <Grid x:Name="PageHost">
             <!-- PAGE: Handover Workspace -->
             <Grid IsVisible="{Binding IsWorkspacePage}">
-        <Grid RowDefinitions="Auto,*,Auto" Margin="20,16,20,16">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20,16,20,16">
 
           <!-- 1. UPPER HORIZONTAL INPUT SECTION -->
           <Border Grid.Row="0" Margin="0,0,0,10"
@@ -149,7 +203,8 @@
               <Grid Grid.Row="0" Margin="0,0,0,10" ColumnDefinitions="*,10,130,10,120,10,Auto,10,Auto">
                 <StackPanel Grid.Column="0" Spacing="4" MinWidth="150">
                   <TextBlock Text="Location name" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                  <TextBox Text="{Binding Site}" Watermark="Site location (required)" />
+                  <TextBox Text="{Binding Site}" Watermark="Site location (required)"
+                           ToolTip.Tip="Labels every row in the tables and reports" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Spacing="4">
@@ -158,8 +213,14 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="4" Spacing="4">
-                  <TextBlock Text="Mgmt VLAN" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                  <TextBox Text="{Binding ManagementVlan}" Watermark="Opt. (e.g. 10)" />
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Mgmt VLAN" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Classes="fieldError" Text="1–4094"
+                               IsVisible="{Binding MgmtVlanError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                  <TextBox Text="{Binding ManagementVlan}" Watermark="Opt. (e.g. 10)"
+                           Classes.invalid="{Binding MgmtVlanError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           ToolTip.Tip="VLAN used to pick each switch management IP. Leave blank to auto-detect." />
                 </StackPanel>
 
                 <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom" Margin="2,0,2,4">
@@ -176,7 +237,9 @@
                       <TextBlock Text="Live SSH &amp; Vault" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
-                  <Button Classes="accent" Click="Analyze" Cursor="Hand">
+                  <Button x:Name="AnalyzeButton" Classes="accent" Click="Analyze" Cursor="Hand"
+                          IsEnabled="{Binding CanAnalyze}"
+                          ToolTip.Tip="{Binding AnalyzeHint}" ToolTip.ShowOnDisabled="True">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                       <ui:SymbolIcon Symbol="Play" FontSize="14" />
                       <TextBlock Text="Analyze captures" VerticalAlignment="Center" />
@@ -185,29 +248,61 @@
                 </StackPanel>
               </Grid>
 
-              <!-- Second Row: Drag & Drop Source Summary Pill + Browse + Required Commands + Table Search Filter -->
+              <!-- Second Row: source list pill + Browse + Required Commands + Table Search Filter -->
               <Grid Grid.Row="1" ColumnDefinitions="*,10,Auto,10,240">
-                <Border Grid.Column="0"
-                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
-                        BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
-                        BorderThickness="1" CornerRadius="6" Padding="12,0" Height="34">
-                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="Folder" FontSize="14" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
-                    <TextBlock Text="{Binding InputSummary}" FontSize="12"
+                <Button Grid.Column="0" Classes="sourcePill" Cursor="Hand"
+                        ToolTip.Tip="Review or remove the selected capture sources">
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                      <StackPanel Width="480" Spacing="8">
+                        <TextBlock Text="Capture sources" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock Text="Files, ZIP archives and folders are analyzed together. Remove one to leave it out of the next analysis."
+                                   FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="Nothing selected yet. Use Files / ZIP or Folder, or drop items on the window."
+                                   FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   IsVisible="{Binding !HasInputPaths}" />
+                        <ListBox x:Name="InputSourceList" ItemsSource="{Binding InputItems}" MaxHeight="320" IsVisible="{Binding HasInputPaths}">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:InputSourceItem">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="1" Margin="0,2">
+                                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Text="{Binding Path}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                             ToolTip.Tip="{Binding Path}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                  <TextBlock Text="{Binding Detail}" FontSize="11" IsVisible="{Binding Exists}"
+                                             Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                  <TextBlock Classes="fieldError" Text="{Binding Detail}" IsVisible="{Binding !Exists}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Remove" VerticalAlignment="Center" Margin="8,0,0,0" Cursor="Hand"
+                                        Command="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).RemoveInputCommand}"
+                                        CommandParameter="{Binding}" />
+                              </Grid>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <ui:SymbolIcon Symbol="Folder" FontSize="14" Foreground="{DynamicResource AccentFillColorDefaultBrush}" Margin="0,0,8,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding InputSummary}" FontSize="12"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Border>
+                    <TextBlock Grid.Column="2" Text="Review ▾" FontSize="11.5" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" IsVisible="{Binding HasInputPaths}" />
+                  </Grid>
+                </Button>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <Button Click="Files" Cursor="Hand" ToolTip.Tip="Browse log files or ZIP archives">
+                  <Button Click="Files" Cursor="Hand" ToolTip.Tip="Add log files or ZIP archives">
                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                       <ui:SymbolIcon Symbol="Upload" FontSize="13" />
                       <TextBlock Text="Files / ZIP" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
-                  <Button Content="Folder" Click="Folder" Cursor="Hand" ToolTip.Tip="Select capture folder" />
-                  <Button Content="Clear" Command="{Binding ClearInputsCommand}" IsEnabled="{Binding HasInputPaths}" Cursor="Hand" />
+                  <Button Content="Folder" Click="Folder" Cursor="Hand" ToolTip.Tip="Add capture folders (subfolders and ZIPs inside are included)" />
+                  <Button Content="Clear" Command="{Binding ClearInputsCommand}" IsEnabled="{Binding HasInputPaths}" Cursor="Hand"
+                          ToolTip.Tip="Remove every selected source" />
                   <Button Command="{Binding NavigateCommand}" CommandParameter="Commands" Cursor="Hand"
                           ToolTip.Tip="View required CLI commands for offline switch/AP captures">
                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
@@ -217,7 +312,8 @@
                   </Button>
                 </StackPanel>
 
-                <TextBox Grid.Column="4" Text="{Binding Search}" Watermark="Filter tables..." VerticalAlignment="Center">
+                <TextBox Grid.Column="4" Text="{Binding Search}" Watermark="Filter tables..." VerticalAlignment="Center"
+                         ToolTip.Tip="Filters every table; tab counts show the matching rows">
                   <TextBox.InnerLeftContent>
                     <ui:SymbolIcon Symbol="Find" FontSize="13" Margin="10,0,4,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                   </TextBox.InnerLeftContent>
@@ -226,10 +322,27 @@
             </Grid>
           </Border>
 
-          <!-- 2. PILL-BASED HORIZONTALLY EXPANDED TABS & CLEAN FORMATTED TABLES -->
-          <TabControl Grid.Row="1" Classes="pillTabs" SelectedIndex="{Binding SelectedTabIndex}" Margin="0,0,0,10">
+          <!-- 1b. STALE RESULTS NOTICE -->
+          <Border Grid.Row="1" IsVisible="{Binding IsAnalysisStale}" Margin="0,0,0,10" Padding="12,6"
+                  Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                  BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="8">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <ui:SymbolIcon Symbol="Important" FontSize="15" Foreground="#F59E0B" Margin="0,0,10,0" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"
+                         Text="The inputs changed since the last analysis. The tables and exports still show the previous results." />
+              <Button Grid.Column="2" Content="Re-analyze" Click="Analyze" IsEnabled="{Binding CanAnalyze}" Margin="10,0,0,0" Cursor="Hand"
+                      ToolTip.Tip="{Binding AnalyzeHint}" ToolTip.ShowOnDisabled="True" />
+            </Grid>
+          </Border>
+
+          <!-- 2. PILL TABS & TABLES -->
+          <TabControl x:Name="WorkspaceTabs" Grid.Row="2" Classes="pillTabs" SelectedIndex="{Binding SelectedTabIndex}" Margin="0,0,0,10">
             <!-- TAB 1: Devices -->
-            <TabItem Header="Devices">
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="Devices" /><TextBlock Classes="tabCount" Text="{Binding Switches.Count}" /></StackPanel>
+              </TabItem.Header>
+              <Panel>
               <DataGrid ItemsSource="{Binding Switches}" x:DataType="models:SwitchDetails" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="Auto" MinWidth="95" />
@@ -249,10 +362,16 @@
                   <DataGridTextColumn Header="PSUs" Binding="{Binding ActivePowerSupplies}" Width="Auto" MinWidth="55" />
                 </DataGrid.Columns>
               </DataGrid>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyTableText}" IsVisible="{Binding Switches.Count, Converter={x:Static vm:Conv.IsZero}}" />
+              </Panel>
             </TabItem>
 
             <!-- TAB 2: Neighbor ports -->
-            <TabItem Header="Neighbor ports">
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="Neighbors" /><TextBlock Classes="tabCount" Text="{Binding Ports.Count}" /></StackPanel>
+              </TabItem.Header>
+              <Panel>
               <DataGrid ItemsSource="{Binding Ports}" x:DataType="models:PortMapping" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="Auto" MinWidth="110" />
@@ -269,10 +388,16 @@
                   <DataGridTextColumn Header="Neighbor Port" Binding="{Binding NeighbourPortNo}" Width="Auto" MinWidth="105" />
                 </DataGrid.Columns>
               </DataGrid>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyTableText}" IsVisible="{Binding Ports.Count, Converter={x:Static vm:Conv.IsZero}}" />
+              </Panel>
             </TabItem>
 
             <!-- TAB 3: SFP inventory -->
-            <TabItem Header="SFP inventory">
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="SFPs" /><TextBlock Classes="tabCount" Text="{Binding Sfps.Count}" /></StackPanel>
+              </TabItem.Header>
+              <Panel>
               <DataGrid ItemsSource="{Binding Sfps}" x:DataType="models:SfpInventory" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="Auto" MinWidth="95" />
@@ -286,10 +411,16 @@
                   <DataGridTextColumn Header="In Use" Binding="{Binding InUse}" Width="Auto" MinWidth="70" />
                 </DataGrid.Columns>
               </DataGrid>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyTableText}" IsVisible="{Binding Sfps.Count, Converter={x:Static vm:Conv.IsZero}}" />
+              </Panel>
             </TabItem>
 
             <!-- TAB 4: All ports -->
-            <TabItem Header="All ports">
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="All ports" /><TextBlock Classes="tabCount" Text="{Binding AllPorts.Count}" /></StackPanel>
+              </TabItem.Header>
+              <Panel>
               <DataGrid ItemsSource="{Binding AllPorts}" x:DataType="models:PortMapping" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="Auto" MinWidth="110" />
@@ -306,10 +437,16 @@
                   <DataGridTextColumn Header="Neighbor" Binding="{Binding NeighbourHostname}" Width="Auto" MinWidth="110" />
                 </DataGrid.Columns>
               </DataGrid>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyTableText}" IsVisible="{Binding AllPorts.Count, Converter={x:Static vm:Conv.IsZero}}" />
+              </Panel>
             </TabItem>
 
             <!-- TAB 5: VLANs & Subnets -->
-            <TabItem Header="VLANs &amp; Subnets">
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="VLANs" /><TextBlock Classes="tabCount" Text="{Binding Vlans.Count}" /></StackPanel>
+              </TabItem.Header>
+              <Panel>
               <DataGrid ItemsSource="{Binding Vlans}" x:DataType="models:VlanSummary" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="Auto" MinWidth="95" />
@@ -324,10 +461,16 @@
                   <DataGridTextColumn Header="DHCP Helpers" Binding="{Binding DhcpHelpers}" Width="Auto" MinWidth="130" />
                 </DataGrid.Columns>
               </DataGrid>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyTableText}" IsVisible="{Binding Vlans.Count, Converter={x:Static vm:Conv.IsZero}}" />
+              </Panel>
             </TabItem>
 
             <!-- TAB 6: Port capacity -->
-            <TabItem Header="Port capacity">
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="Capacity" /><TextBlock Classes="tabCount" Text="{Binding Capacities.Count}" /></StackPanel>
+              </TabItem.Header>
+              <Panel>
               <DataGrid ItemsSource="{Binding Capacities}" x:DataType="models:PortCapacitySummary" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="Auto" MinWidth="90" />
@@ -347,10 +490,16 @@
                   <DataGridTextColumn Header="Utilization" Binding="{Binding UtilizationPercent}" Width="Auto" MinWidth="82" />
                 </DataGrid.Columns>
               </DataGrid>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyTableText}" IsVisible="{Binding Capacities.Count, Converter={x:Static vm:Conv.IsZero}}" />
+              </Panel>
             </TabItem>
 
             <!-- TAB 7: Port-Channels -->
-            <TabItem Header="Port-Channels">
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="Port-Channels" /><TextBlock Classes="tabCount" Text="{Binding PortChannels.Count}" /></StackPanel>
+              </TabItem.Header>
+              <Panel>
               <DataGrid ItemsSource="{Binding PortChannels}" x:DataType="models:PortChannelSummary" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="Auto" MinWidth="95" />
@@ -365,59 +514,196 @@
                   <DataGridTextColumn Header="Peer Hostname" Binding="{Binding PeerHostname}" Width="Auto" MinWidth="120" />
                 </DataGrid.Columns>
               </DataGrid>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyTableText}" IsVisible="{Binding PortChannels.Count, Converter={x:Static vm:Conv.IsZero}}" />
+              </Panel>
             </TabItem>
 
-            <!-- TAB 8: Evidence log -->
-            <TabItem Header="Evidence log">
-              <TextBox Text="{Binding Logs}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                       FontFamily="{DynamicResource CodeFontFamily}" FontSize="12"
-                       VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+            <!-- TAB 8: Readiness findings -->
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="Readiness" /><TextBlock Classes="tabCount" Text="{Binding AuditFindings.Count}" /></StackPanel>
+              </TabItem.Header>
+              <Panel>
+              <DataGrid ItemsSource="{Binding AuditFindings}" x:DataType="models:AuditFinding" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="Severity" Width="Auto" MinWidth="90" SortMemberPath="Severity">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="models:AuditFinding">
+                        <Border Classes="pill" Margin="8,0" Background="{Binding Severity, Converter={x:Static vm:Conv.SeverityBrush}}">
+                          <TextBlock Text="{Binding Severity}" />
+                        </Border>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="Auto" MinWidth="95" />
+                  <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="Auto" MinWidth="115" />
+                  <DataGridTextColumn Header="Device IP" Binding="{Binding DeviceIp}" Width="Auto" MinWidth="105" />
+                  <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="Auto" MinWidth="95" />
+                  <DataGridTemplateColumn Header="Finding" Width="2*" MinWidth="220" SortMemberPath="Finding">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="models:AuditFinding">
+                        <TextBlock Text="{Binding Finding}" TextWrapping="Wrap" Margin="12,6" VerticalAlignment="Center" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn Header="Recommendation" Width="2*" MinWidth="220">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="models:AuditFinding">
+                        <TextBlock Text="{Binding Recommendation}" TextWrapping="Wrap" Margin="12,6" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </DataGrid.Columns>
+              </DataGrid>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyTableText}"
+                         IsVisible="{Binding AuditFindings.Count, Converter={x:Static vm:Conv.IsZero}}" />
+              </Panel>
+            </TabItem>
+
+            <!-- TAB 9: Topology preview -->
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal"><TextBlock Text="Topology" /></StackPanel>
+              </TabItem.Header>
+              <Grid RowDefinitions="Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                  <TextBlock VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                             Text="Drag devices to tidy the layout. The Draw.io file and the Report ZIP use the layout shown here. Orange links are fiber." />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" IsEnabled="{Binding HasAnalysis}">
+                    <TextBlock Text="Zoom" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <Slider Minimum="30" Maximum="140" Width="150" Value="{Binding DiagramScale}" VerticalAlignment="Center" />
+                    <Button Content="Reset layout" Command="{Binding ResetLayoutCommand}" Cursor="Hand"
+                            ToolTip.Tip="Discard manual moves and lay the diagram out again" />
+                  </StackPanel>
+                </Grid>
+                <Border Grid.Row="1" CornerRadius="8" ClipToBounds="True" BorderThickness="1"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <vm:TopologyCanvas x:Name="TopologyPreview" Diagram="{Binding Diagram}" Graph="{Binding Graph}" Scale="{Binding DiagramScale}" />
+                  </ScrollViewer>
+                </Border>
+              </Grid>
+            </TabItem>
+
+            <!-- TAB 10: Sources & Evidence log -->
+            <TabItem>
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="Sources &amp; log" />
+                  <Border Classes="pill" Background="#F59E0B" Margin="6,0,0,0" Padding="6,0"
+                          IsVisible="{Binding SourceProblemCount, Converter={x:Static vm:Conv.IsPositive}}"
+                          ToolTip.Tip="Files that were skipped, duplicated, not recognised or failed">
+                    <TextBlock Text="{Binding SourceProblemCount}" />
+                  </Border>
+                </StackPanel>
+              </TabItem.Header>
+              <Grid RowDefinitions="Auto,*,Auto,*">
+                <TextBlock Grid.Row="0" Text="What happened to each capture file. Problems are listed first." FontSize="12" Margin="0,0,0,6"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <Panel Grid.Row="1">
+                  <DataGrid ItemsSource="{Binding Sources}" x:DataType="models:SourceResult" AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True">
+                    <DataGrid.Columns>
+                      <DataGridTemplateColumn Header="Status" Width="Auto" MinWidth="120" SortMemberPath="Status">
+                        <DataGridTemplateColumn.CellTemplate>
+                          <DataTemplate x:DataType="models:SourceResult">
+                            <Border Classes="pill" Margin="8,0" Background="{Binding Status, Converter={x:Static vm:Conv.SeverityBrush}}">
+                              <TextBlock Text="{Binding Status}" />
+                            </Border>
+                          </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                      </DataGridTemplateColumn>
+                      <DataGridTextColumn Header="File" Binding="{Binding File}" Width="Auto" MinWidth="150" />
+                      <DataGridTextColumn Header="Selected as" Binding="{Binding Source}" Width="Auto" MinWidth="120" />
+                      <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="Auto" MinWidth="110" />
+                      <DataGridTemplateColumn Header="Detail" Width="*" MinWidth="240">
+                        <DataGridTemplateColumn.CellTemplate>
+                          <DataTemplate x:DataType="models:SourceResult">
+                            <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Margin="12,6" VerticalAlignment="Center" />
+                          </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                      </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                  </DataGrid>
+                  <TextBlock Classes="emptyState" Text="Analyze captures to see how each file was read."
+                             IsVisible="{Binding Sources.Count, Converter={x:Static vm:Conv.IsZero}}" />
+                </Panel>
+                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,10,0,6">
+                  <TextBlock Text="Evidence log" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                    <Button Click="CopyLog" Cursor="Hand" ToolTip.Tip="Copy the evidence log to the clipboard">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ui:SymbolIcon Symbol="Copy" FontSize="12" />
+                        <TextBlock Text="Copy" />
+                      </StackPanel>
+                    </Button>
+                    <Button Click="SaveLog" Cursor="Hand" ToolTip.Tip="Save the evidence log as a text file">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ui:SymbolIcon Symbol="Document" FontSize="12" />
+                        <TextBlock Text="Save…" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Grid>
+                <TextBox Grid.Row="3" Text="{Binding Logs}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                         FontFamily="{DynamicResource CodeFontFamily}" FontSize="12" Watermark="Parser and capture messages appear here."
+                         VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+              </Grid>
             </TabItem>
           </TabControl>
 
           <!-- 3. BOTTOM EXPORT / REPORT BAR -->
-          <Border Grid.Row="2"
+          <Border Grid.Row="3"
                   Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                   BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                   BorderThickness="1" CornerRadius="8" Padding="14,10">
             <Grid ColumnDefinitions="*,16,Auto">
-              <!-- Live Status + Cancel (Grid prevents long status text from overlapping Export buttons) -->
-              <Grid Grid.Column="0" ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center" ClipToBounds="True">
-                <Border Grid.Column="0" Width="8" Height="8" CornerRadius="4" Background="#10B981" Margin="0,0,10,0" VerticalAlignment="Center" />
+              <!-- Status (dot colour follows the state), Open folder, Cancel -->
+              <Grid Grid.Column="0" ColumnDefinitions="Auto,*,Auto,Auto" VerticalAlignment="Center" ClipToBounds="True">
+                <Ellipse Grid.Column="0" Width="8" Height="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                         Fill="{Binding StatusKind, Converter={x:Static vm:Conv.StatusBrush}}" />
                 <TextBlock Grid.Column="1" Text="{Binding Status}" VerticalAlignment="Center" FontSize="12"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                <Button Grid.Column="2" Classes="danger" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" Margin="10,0,0,0" Padding="12,4" MinHeight="28" Cursor="Hand" />
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding Status}" />
+                <Button Grid.Column="2" Content="Open folder" Command="{Binding OpenLastExportCommand}"
+                        IsVisible="{Binding HasLastExport}" Margin="10,0,0,0" Padding="10,4" MinHeight="28" Cursor="Hand"
+                        ToolTip.Tip="{Binding LastExportPath}" />
+                <Button Grid.Column="3" Classes="danger" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" Margin="10,0,0,0" Padding="12,4" MinHeight="28" Cursor="Hand" />
               </Grid>
 
               <!-- All Output Export / Report Buttons -->
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding !IsBusy}">
-                <TextBlock Text="Export Reports:" FontSize="12" FontWeight="SemiBold"
+                <TextBlock Text="Export Reports:" FontSize="12" FontWeight="SemiBold" IsVisible="{Binding HasAnalysis}"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                <TextBlock Text="Analyze captures to enable exports" FontSize="12" IsVisible="{Binding !HasAnalysis}"
+                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
 
-                <Button Classes="success" Click="Excel" Cursor="Hand" ToolTip.Tip="Export complete 8-sheet Excel workbook (.xlsx)">
-                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="Document" FontSize="13" />
-                    <TextBlock Text="Excel (.xlsx)" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
+                <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding HasAnalysis}">
+                  <Button Classes="success" Click="Excel" Cursor="Hand" ToolTip.Tip="Export complete 8-sheet Excel workbook (.xlsx)">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <ui:SymbolIcon Symbol="Document" FontSize="13" />
+                      <TextBlock Text="Excel (.xlsx)" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
 
-                <ComboBox ItemsSource="{Binding CsvKinds}" SelectedItem="{Binding SelectedCsvOption}" Width="148"
-                          ToolTip.Tip="Choose which table to export as a single CSV file" />
-                <Button Content="Export CSV" Click="Csv" Cursor="Hand" />
+                  <ComboBox ItemsSource="{Binding CsvKinds}" SelectedItem="{Binding SelectedCsvOption}" Width="148"
+                            ToolTip.Tip="Choose which table to export as a single CSV file" />
+                  <Button Content="Export CSV" Click="Csv" Cursor="Hand" />
 
-                <Button Click="Bundle" Cursor="Hand" ToolTip.Tip="Export Excel, all 8 CSV reports, and Draw.io topology in a single ZIP">
-                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="Folder" FontSize="13" />
-                    <TextBlock Text="Report ZIP" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
+                  <Button Click="Bundle" Cursor="Hand" ToolTip.Tip="Export Excel, all 8 CSV reports, and Draw.io topology in a single ZIP">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <ui:SymbolIcon Symbol="Folder" FontSize="13" />
+                      <TextBlock Text="Report ZIP" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
 
-                <Button Classes="accent" Click="DrawIo" Cursor="Hand" ToolTip.Tip="Export interactive Draw.io (.drawio) topology diagram">
-                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="MapPin" FontSize="13" />
-                    <TextBlock Text="Draw.io (.drawio)" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
+                  <Button Classes="accent" Click="DrawIo" Cursor="Hand" ToolTip.Tip="Export interactive Draw.io (.drawio) topology diagram">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <ui:SymbolIcon Symbol="MapPin" FontSize="13" />
+                      <TextBlock Text="Draw.io (.drawio)" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
               </StackPanel>
             </Grid>
           </Border>
@@ -425,7 +711,7 @@
             </Grid>
 
             <!-- PAGE: Live SSH Discovery & Credential Vault -->
-            <Grid IsVisible="{Binding IsLivePage}" RowDefinitions="Auto,*" Margin="24,20,24,16">
+            <Grid IsVisible="{Binding IsLivePage}" RowDefinitions="Auto,Auto,*" Margin="24,20,24,16">
               <Grid Grid.Row="0" Margin="0,0,0,16" ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="Live SSH &amp; Credential Vault" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -438,8 +724,18 @@
                   <TextBlock Text="{Binding VaultStatus}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 </Border>
               </Grid>
-              <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <Grid ColumnDefinitions="1.05*,18,1*" IsEnabled="{Binding !IsBusy}">
+              <!-- Progress strip while a capture runs: the form below is locked, so Cancel lives here -->
+              <Border Grid.Row="1" IsVisible="{Binding IsBusy}" Margin="0,0,0,12" Padding="12,8" CornerRadius="8"
+                      Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <ui:ProgressRing IsIndeterminate="True" Width="18" Height="18" Margin="0,0,10,0" />
+                  <TextBlock Grid.Column="1" Text="{Binding Status}" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  <Button Grid.Column="2" Classes="danger" Content="Cancel" Command="{Binding CancelCommand}" Padding="12,4" MinHeight="28" Cursor="Hand" />
+                </Grid>
+              </Border>
+              <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="1.05*,18,1*" IsEnabled="{Binding !IsBusy}">
                   <!-- Left Pane: Live SSH Discovery -->
                   <Border Grid.Column="0" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                           BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
@@ -456,6 +752,13 @@
                                FontFamily="{DynamicResource CodeFontFamily}" FontSize="12"
                                VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto"
                                Watermark="10.10.1.1&#x0a;10.10.20.0/24&#x0a;192.168.1.10-50" />
+                      <Border IsVisible="{Binding HasInvalidSeeds}" Padding="10,6" CornerRadius="6" BorderThickness="1" BorderBrush="#EF4444"
+                              Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                        <StackPanel Spacing="2">
+                          <TextBlock Text="Fix these entries before starting a capture:" FontSize="11.5" FontWeight="SemiBold" Foreground="#EF4444" />
+                          <TextBlock Text="{Binding SeedInvalidText}" FontSize="11.5" TextWrapping="Wrap" FontFamily="{DynamicResource CodeFontFamily}" />
+                        </StackPanel>
+                      </Border>
 
                       <Grid ColumnDefinitions="*,8,*">
                         <Button Grid.Column="0" Click="SeedFile" HorizontalAlignment="Stretch" Cursor="Hand">
@@ -515,8 +818,13 @@
                       </Grid>
 
                       <StackPanel Spacing="3">
-                        <TextBlock Text="Capture output directory" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                        <TextBox Text="{Binding CaptureDirectory}" FontSize="11.5" />
+                        <TextBlock Text="Capture output directory (a new dated folder is used for each run unless you pick one)" FontSize="11.5"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <Grid ColumnDefinitions="*,6,Auto,6,Auto">
+                          <TextBox Text="{Binding CaptureDirectory}" FontSize="11.5" />
+                          <Button Grid.Column="2" Content="Browse…" Click="CaptureFolder" Cursor="Hand" ToolTip.Tip="Choose where captures are saved" />
+                          <Button Grid.Column="4" Content="Open" Command="{Binding OpenCaptureFolderCommand}" Cursor="Hand" ToolTip.Tip="Open the capture folder" />
+                        </Grid>
                       </StackPanel>
 
                       <Grid ColumnDefinitions="1.3*,8,1*" Margin="0,4,0,0">
@@ -526,7 +834,8 @@
                             <TextBlock Text="Start Live Capture" />
                           </StackPanel>
                         </Button>
-                        <Button Grid.Column="2" Content="Export Captures ZIP" Click="CapturesZip" HorizontalAlignment="Stretch" Cursor="Hand" />
+                        <Button Grid.Column="2" Content="Export Captures ZIP" Click="CapturesZip" HorizontalAlignment="Stretch" Cursor="Hand"
+                                ToolTip.Tip="Zip the raw capture files from the folder above" />
                       </Grid>
                     </StackPanel>
                   </Border>
@@ -603,6 +912,49 @@
                       </StackPanel>
                     </StackPanel>
                   </Border>
+
+                  <!-- Per-device results of the last live capture -->
+                  <Border Grid.Row="1" Grid.ColumnSpan="3" Margin="0,18,0,0" IsVisible="{Binding HasCaptureResults}"
+                          Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1" CornerRadius="8" Padding="16">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="2">
+                          <TextBlock Text="Last capture" FontWeight="SemiBold" FontSize="14" />
+                          <TextBlock Text="{Binding CaptureSummary}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                          <Button Content="Open capture folder" Command="{Binding OpenCaptureFolderCommand}" Cursor="Hand" />
+                          <Button Classes="accent" Content="View in Workspace" Command="{Binding ViewWorkspaceCommand}" IsEnabled="{Binding HasAnalysis}" Cursor="Hand" />
+                        </StackPanel>
+                      </Grid>
+                      <DataGrid ItemsSource="{Binding CaptureResults}" x:DataType="svc:DeviceCaptureResult" AutoGenerateColumns="False"
+                                MaxHeight="320" CanUserSortColumns="True" CanUserResizeColumns="True">
+                        <DataGrid.Columns>
+                          <DataGridTemplateColumn Header="Status" Width="Auto" MinWidth="120" SortMemberPath="Status">
+                            <DataGridTemplateColumn.CellTemplate>
+                              <DataTemplate x:DataType="svc:DeviceCaptureResult">
+                                <Border Classes="pill" Margin="8,0" Background="{Binding Status, Converter={x:Static vm:Conv.SeverityBrush}}">
+                                  <TextBlock Text="{Binding Status}" />
+                                </Border>
+                              </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                          </DataGridTemplateColumn>
+                          <DataGridTextColumn Header="IP / Host" Binding="{Binding Ip}" Width="Auto" MinWidth="120" />
+                          <DataGridTextColumn Header="Hostname" Binding="{Binding Hostname}" Width="Auto" MinWidth="120" />
+                          <DataGridTextColumn Header="Hop" Binding="{Binding Hop}" Width="Auto" MinWidth="50" />
+                          <DataGridTemplateColumn Header="Detail" Width="*" MinWidth="240">
+                            <DataGridTemplateColumn.CellTemplate>
+                              <DataTemplate x:DataType="svc:DeviceCaptureResult">
+                                <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Margin="12,6" VerticalAlignment="Center" />
+                              </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                          </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                      </DataGrid>
+                    </StackPanel>
+                  </Border>
                 </Grid>
               </ScrollViewer>
             </Grid>
@@ -671,7 +1023,7 @@
         <!-- 7. CENTERED ALERT / ERROR / WARNING POP-UP -->
         <Grid IsVisible="{Binding IsAlertOverlayOpen}">
           <Border Background="#AA000000" PointerPressed="OnOverlayBackdropPressed" />
-          <Border Width="480" MaxWidth="540"
+          <Border Width="520" MaxWidth="560"
                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
                   Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
                   BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}"
@@ -680,9 +1032,12 @@
               <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <Border Width="34" Height="34" CornerRadius="17"
                         Background="{DynamicResource SubtleFillColorSecondaryBrush}">
-                  <ui:SymbolIcon Symbol="Important" FontSize="17"
-                                 Foreground="{DynamicResource AccentFillColorDefaultBrush}"
-                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <Panel>
+                    <ui:SymbolIcon Symbol="Important" FontSize="17" Foreground="#EF4444" IsVisible="{Binding AlertIsError}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <ui:SymbolIcon Symbol="Important" FontSize="17" Foreground="#F59E0B" IsVisible="{Binding !AlertIsError}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Panel>
                 </Border>
                 <TextBlock Text="{Binding AlertTitle}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap" />
               </StackPanel>
@@ -690,8 +1045,10 @@
               <TextBlock Text="{Binding AlertMessage}" FontSize="13" LineHeight="20"
                          Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
 
-              <Button Classes="accent" Content="OK" Command="{Binding CloseAlertOverlayCommand}"
-                      HorizontalAlignment="Right" MinWidth="90" Cursor="Hand" />
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Content="Copy details" Click="CopyAlert" Cursor="Hand" ToolTip.Tip="Copy the message, for example to share with support" />
+                <Button Classes="accent" Content="OK" Command="{Binding CloseAlertOverlayCommand}" MinWidth="90" Cursor="Hand" />
+              </StackPanel>
             </StackPanel>
           </Border>
         </Grid>
