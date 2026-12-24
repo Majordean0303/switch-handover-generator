@@ -1,8 +1,12 @@
 using System.Diagnostics;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Renci.SshNet;
+
+[assembly: InternalsVisibleTo("SwitchHandover.Tests")]
+
 namespace SwitchHandover.Core.Services;
 
 public sealed class DeviceCredentials
@@ -38,6 +42,31 @@ public interface ICommandSessionFactory
 }
 public sealed class SshTelnetSessionFactory : ICommandSessionFactory
 {
+    private static readonly Regex KeyboardPassword = new(@"^(?:\s*password|.*'s password)\s*:\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex KeyboardUsername = new(@"^\s*(?:username|login)\s*:\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>The answer to one keyboard-interactive question, or null when it must stay unanswered.</summary>
+    internal static string? AnswerKeyboardQuestion(string question, bool isEchoed, DeviceCredentials credentials)
+    {
+        if (KeyboardPassword.IsMatch(question))
+            return isEchoed ? null : credentials.Password;
+        return KeyboardUsername.IsMatch(question) ? credentials.Username : null;
+    }
+    /// <summary>Offers both password and keyboard-interactive login; some switches and TACACS/RADIUS servers accept only the latter.</summary>
+    internal static ConnectionInfo CreateSshConnection(string host, DeviceCredentials credentials, ConnectionSettings settings)
+    {
+        var keyboard = new KeyboardInteractiveAuthenticationMethod(credentials.Username);
+        keyboard.AuthenticationPrompt += (_, args) =>
+        {
+            foreach (var prompt in args.Prompts)
+                prompt.Response = AnswerKeyboardQuestion(prompt.Request, prompt.IsEchoed, credentials);
+        };
+        return new ConnectionInfo(host, settings.SshPort, credentials.Username,
+            new PasswordAuthenticationMethod(credentials.Username, credentials.Password), keyboard)
+        {
+            Timeout = TimeSpan.FromSeconds(10)
+        };
+    }
     public async Task<ICommandSession> ConnectAsync(string host, DeviceCredentials credentials, ConnectionSettings settings, CancellationToken token = default)
     {
         credentials.Validate();
@@ -45,8 +74,7 @@ public sealed class SshTelnetSessionFactory : ICommandSessionFactory
         Exception? sshFailure = null;
         try
         {
-            var client = new SshClient(host, settings.SshPort, credentials.Username, credentials.Password);
-            client.ConnectionInfo.Timeout = TimeSpan.FromSeconds(10);
+            var client = new SshClient(CreateSshConnection(host, credentials, settings));
             try
             {
                 await client.ConnectAsync(token);
@@ -136,17 +164,21 @@ public sealed class SshTelnetSessionFactory : ICommandSessionFactory
         private static readonly Regex Prompt = new(@"(?:^|[\r\n])\s*[\w.\-]+(?:\([^)]*\))?[>#]\s*$", RegexOptions.Compiled);
         private static readonly Regex Login = new(@"(?:[Uu]sername|[Ll]ogin|[Pp]assword):\s*$|(?:^|[\r\n])\s*[\w.\-]+(?:\([^)]*\))?[>#]\s*$", RegexOptions.Compiled);
         private static readonly Regex AnsiEscapeRegex = new(@"\x1B\[[0-?]*[ -/]*[@-~]|\x08", RegexOptions.Compiled);
+        private static readonly Regex UsernameQuestion = new(@"(?:[Uu]sername|[Ll]ogin):\s*$", RegexOptions.Compiled);
+        private static readonly Regex PasswordQuestion = new(@"[Pp]assword:\s*$", RegexOptions.Compiled);
+        private static readonly Regex PromptSuffix = new(@"(?:\([^)]*\))?[>#]\s*$", RegexOptions.Compiled);
+        private static readonly Regex MorePage = new(@"--\s*More\s*--", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         public string Hostname { get; private set; } = "";
         public string Protocol => protocol;
         public async Task InitializeAsync(DeviceCredentials credentials, CancellationToken token)
         {
             var response = await ReadUntilAsync(Login, token);
-            if (Regex.IsMatch(response, @"(?:[Uu]sername|[Ll]ogin):\s*$"))
+            if (UsernameQuestion.IsMatch(response))
             {
                 await terminal.WriteAsync(credentials.Username + "\r\n", token);
                 response = await ReadUntilAsync(Login, token);
             }
-            if (Regex.IsMatch(response, @"[Pp]assword:\s*$"))
+            if (PasswordQuestion.IsMatch(response))
             {
                 await terminal.WriteAsync(credentials.Password + "\r\n", token);
                 response = await ReadUntilAsync(Login, token);
@@ -157,7 +189,7 @@ public sealed class SshTelnetSessionFactory : ICommandSessionFactory
             {
                 await terminal.WriteAsync("enable\r\n", token);
                 response = await ReadUntilAsync(Login, token);
-                if (Regex.IsMatch(response, @"[Pp]assword:\s*$"))
+                if (PasswordQuestion.IsMatch(response))
                 {
                     await terminal.WriteAsync((credentials.Secret.Length > 0 ? credentials.Secret : credentials.Password) + "\r\n", token);
                     response = await ReadUntilAsync(Login, token);
@@ -166,7 +198,7 @@ public sealed class SshTelnetSessionFactory : ICommandSessionFactory
                     throw new UnauthorizedAccessException("Privileged EXEC access was not obtained.");
             }
             var prompt = Prompt.Match(response).Value.Trim();
-            Hostname = Regex.Replace(prompt, @"(?:\([^)]*\))?[>#]\s*$", "").Trim();
+            Hostname = PromptSuffix.Replace(prompt, "").Trim();
             var pagingResult = await ExecuteAsync("terminal length 0", token);
             if (NeighborDiscovery.IsRejected(pagingResult))
             {
@@ -202,7 +234,7 @@ public sealed class SshTelnetSessionFactory : ICommandSessionFactory
                     text.Append(chunk);
                     if (text.Length > 16 * 1024 * 1024)
                         throw new InvalidDataException("Command output exceeds 16 MiB.");
-                    if (Regex.IsMatch(chunk, @"--\s*More\s*--", RegexOptions.IgnoreCase))
+                    if (MorePage.IsMatch(chunk))
                         await terminal.WriteAsync(" ", token);
                     var tail = text.ToString(Math.Max(0, text.Length - 1024), Math.Min(1024, text.Length));
                     if (pattern.IsMatch(tail))
