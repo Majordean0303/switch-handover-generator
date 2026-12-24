@@ -28,6 +28,7 @@ public class SwitchHandoverParser
     private static readonly Regex CleanGigRegex = new(@"^GigabitEthernet", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex CleanFaRegex = new(@"^FastEthernet", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex BlockIpAddressRegex = new(@"^\s*ip address\s+(\d+\.\d+\.\d+\.\d+)\b", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex RoutedIpAddressRegex = new(@"^\s*ip address\s+\d+\.\d+\.\d+\.\d+", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex DigitsRegex = new(@"\d+", RegexOptions.Compiled);
     private static readonly Regex CdpDashSplitRegex = new(@"-------------------------", RegexOptions.Compiled);
     private static readonly Regex CdpSummaryDeviceIdRegex = new(@"Device ID:\s*(\S+)", RegexOptions.Compiled);
@@ -494,7 +495,7 @@ public class SwitchHandoverParser
         }
 
         if (NoSwitchportRegex.IsMatch(block) ||
-            BlockIpAddressRegex.IsMatch(block))
+            RoutedIpAddressRegex.IsMatch(block))
         {
             return ("Routed / L3", "-");
         }

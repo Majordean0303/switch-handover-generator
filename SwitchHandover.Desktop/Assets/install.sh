@@ -26,7 +26,8 @@ echo "=========================================================="
 
 mkdir -p "$INSTALL_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 
-if [ "$SCRIPT_DIR" != "$INSTALL_DIR" ]; then
+# -ef also recognises the installed copy when it is reached through a link
+if ! [ "$SCRIPT_DIR" -ef "$INSTALL_DIR" ]; then
     rm -rf "$INSTALL_DIR"
     mkdir -p "$INSTALL_DIR"
     cp -a "$SCRIPT_DIR/." "$INSTALL_DIR/"
