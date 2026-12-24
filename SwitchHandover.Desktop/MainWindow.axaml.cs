@@ -101,7 +101,7 @@ public partial class MainWindow : Window
         if (OperatingSystem.IsWindows())
         {
             // Reserve the Windows caption buttons and an additional gap before the app controls.
-            TitleBarLeadingContent.Margin = new Thickness(14, 0, 12, 0);
+            TitleBarLeadingContent.Margin = new Thickness(8, 0, 12, 0);
             TitleBarTrailingContent.Margin = new Thickness(0, 0, 154, 0);
         }
         else if (OperatingSystem.IsMacOS())
@@ -112,7 +112,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            TitleBarLeadingContent.Margin = new Thickness(14, 0, 12, 0);
+            TitleBarLeadingContent.Margin = new Thickness(8, 0, 12, 0);
             TitleBarTrailingContent.Margin = new Thickness(0, 0, 14, 0);
         }
     }
@@ -169,6 +169,9 @@ public partial class MainWindow : Window
             RootNavigation.IsPaneOpen = true;
         }
     }
+
+    private void OnPaneToggleClick(object? sender, RoutedEventArgs e)
+        => RootNavigation.IsPaneOpen = !RootNavigation.IsPaneOpen;
 
     private static bool IsTitleBarButton(object? source) =>
         source is Avalonia.Visual visual && visual.GetSelfAndVisualAncestors().Any(c => c is Button);

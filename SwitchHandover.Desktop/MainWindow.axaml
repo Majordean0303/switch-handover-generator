@@ -74,9 +74,20 @@
     <!-- Top TitleBar / Header (38px extend-client-area, caption clearance set in code-behind) -->
     <Grid x:Name="TitleBar" Grid.Row="0" Height="38" ColumnDefinitions="*,Auto"
           Background="Transparent" PointerPressed="OnTitleBarPointerPressed" DoubleTapped="OnTitleBarDoubleTapped">
-      <Grid x:Name="TitleBarLeadingContent" Grid.Column="0" ColumnDefinitions="28,*" VerticalAlignment="Center">
-        <Image Source="/Assets/app_64.png" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="Switch Handover Generator" TextTrimming="CharacterEllipsis"
+      <Grid x:Name="TitleBarLeadingContent" Grid.Column="0" ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center" Margin="8,0,0,0">
+        <Button x:Name="PaneToggleButton" Grid.Column="0" Click="OnPaneToggleClick"
+                Width="32" Height="28" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,6,0"
+                Background="Transparent" BorderThickness="0" CornerRadius="6"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Toggle navigation sidebar"
+                ToolTip.Tip="Toggle navigation sidebar">
+          <Path Data="M 1,2 H 13 M 1,6 H 13 M 1,10 H 13"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.3"
+                Width="14" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Button>
+        <Image Grid.Column="1" Source="/Assets/app_64.png" Width="20" Height="20" Margin="0,0,8,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="Switch Handover Generator" TextTrimming="CharacterEllipsis"
                    FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" />
       </Grid>
 
@@ -156,6 +167,8 @@
                            CompactPaneLength="48"
                            OpenPaneLength="220"
                            IsPaneOpen="True"
+                           IsPaneToggleButtonVisible="False"
+                           IsBackButtonVisible="False"
                            IsSettingsVisible="False">
           <ui:NavigationView.MenuItems>
             <ui:NavigationViewItem Content="Handover Workspace" Tag="Workspace">
