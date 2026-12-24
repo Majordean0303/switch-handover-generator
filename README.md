@@ -67,6 +67,19 @@ Choose the package for your operating system. All packages are self-contained an
 
 [View all available release packages and checksums](https://github.com/LazyAutomatar/Switch-Handover-Generator/releases)
 
+### Install on Linux
+
+1. Download `SwitchHandoverGenerator-linux-x64.tar.gz` from the releases page.
+2. Extract the archive and run the installer (no `sudo` required):
+   ```bash
+   tar -xzf SwitchHandoverGenerator-linux-x64.tar.gz
+   cd SwitchHandoverGenerator-linux-x64
+   ./install.sh
+   ```
+3. Start the app by running `switchhandover` (or `~/.local/bin/switchhandover` if `~/.local/bin` is not in your `PATH`), or launch **Switch Handover Generator** from your applications menu.
+4. To update, extract the newer archive and run `./install.sh` again; your saved settings, captures, and credentials remain untouched.
+5. To uninstall without removing your saved data, run `~/.local/share/switch-handover-generator/uninstall.sh` (or `./uninstall.sh` from the extracted folder).
+
 ### System requirements
 
 | Item | Requirement |

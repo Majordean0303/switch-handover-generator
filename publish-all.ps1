@@ -77,8 +77,10 @@ function Compress-UnixPackage([string]$Root, [string]$Tree, [string]$Archive) {
             } finally { Pop-Location }
         } finally { Remove-Item -LiteralPath $index.FullName -Force }
     } else {
-        foreach ($file in $files | Where-Object { $_.Name -ceq 'SwitchHandover.Desktop' -or $_.Extension -eq '.sh' }) {
-            & chmod +x $file.FullName
+        foreach ($file in $files) {
+            $mode = if ($file.Name -ceq 'SwitchHandover.Desktop' -or $file.Extension -eq '.sh') { '0755' } else { '0644' }
+            & chmod $mode $file.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Could not set permissions for $($file.Name)." }
         }
         Push-Location -LiteralPath $Root
         try {
@@ -234,6 +236,18 @@ function Publish-Target([string]$Rid, [string]$Category, [string]$DisplayName) {
             $stageDir = Join-Path $linuxRoot "SwitchHandoverGenerator-$Rid"
             New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
             Copy-Item -Path "$publishOut\*" -Destination $stageDir -Recurse -Force
+
+            foreach ($script in @("install.sh", "uninstall.sh")) {
+                $source = Join-Path $ProjectDir "Assets\$script"
+                if (Test-Path $source) {
+                    $text = [IO.File]::ReadAllText($source).Replace("`r`n", "`n").Replace("`r", "`n")
+                    [IO.File]::WriteAllText((Join-Path $stageDir $script), $text, [Text.UTF8Encoding]::new($false))
+                }
+            }
+            $iconPath = Join-Path $ProjectDir "Assets\app.png"
+            if (Test-Path $iconPath) {
+                Copy-Item -LiteralPath $iconPath -Destination (Join-Path $stageDir "app.png") -Force
+            }
 
             $linuxTar = Join-Path $DistDir "SwitchHandoverGenerator-$Rid.tar.gz"
             if (Test-Path $linuxTar) { Remove-Item -LiteralPath $linuxTar -Force }
