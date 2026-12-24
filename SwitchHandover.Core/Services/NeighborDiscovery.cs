@@ -68,16 +68,25 @@ public static class NeighborDiscovery
         return bytes[0] is > 0 and < 224 && bytes[0] != 127 && !(bytes[0] == 169 && bytes[1] == 254);
     }
 
+    private static readonly Regex WlcIdentityRegex = new(@"\b(?:C9800[\w-]*|Catalyst\s*9800)\b|AireOS|Cisco Controller|Wireless Controller", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex ApIdentityRegex = new(@"\b(?:AP[1236]G\d*|C[123]\d00-(?:K9W7|K9W8)|AIR-(?:AP|CAP|LAP)[\w-]+)\b|Cisco.*Aironet|AP-COS|\bC91[0-9]{2}[A-Z-]*\b", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex RouterIdentityRegex = new(@"\b(?:ISR[\s-]*\d{4}|ASR[\s-]*\d{3,4}|C8[1235]\d{2}|C11\d{2}|CSR1000V|ISRG2|CGR[\s-]*\d{3,4}|CISCO(?:18|19|28|29|38|39)\d{2})[\w/-]*\b", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex SwitchIdentityRegex = new(@"NX-OS|Nexus Operating System|\b(?:CBS[23]\d\d|SG[235]\d\d|SF[235]\d\d)[\w-]*\b|Cisco Small Business|\bC1000[\w-]*\b|Catalyst", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex CdpHostPhoneRegex = new(@"Host Phone|Cisco IP Phone", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex LldpSystemNameFieldRegex = new(@"(?im)^[ \t]*(?:System Name)[ \t]*:[ \t]*([^\r\n]*)", RegexOptions.Compiled);
+    private static readonly Regex LldpChassisIdFieldRegex = new(@"(?im)^[ \t]*(?:Chassis id)[ \t]*:[ \t]*([^\r\n]*)", RegexOptions.Compiled);
+    private static readonly Regex LldpSystemCapsFieldRegex = new(@"(?im)^[ \t]*(?:System Capabilities)[ \t]*:[ \t]*([^\r\n]*)", RegexOptions.Compiled);
+    private static readonly Regex LldpLocalPortFieldRegex = new(@"(?im)^[ \t]*(?:Local Intf|Local Interface|Local Port id)[ \t]*:[ \t]*([^\r\n]*)", RegexOptions.Compiled);
+    private static readonly Regex LldpRemotePortFieldRegex = new(@"(?im)^[ \t]*(?:Port id)[ \t]*:[ \t]*([^\r\n]*)", RegexOptions.Compiled);
+
     /// <summary>Cisco platform kind from a CDP platform string or LLDP system description: Switch, Router, WLC, AP or null.</summary>
     public static string? RecognizeKind(string identity)
     {
         if (string.IsNullOrWhiteSpace(identity)) return null;
-        bool Has(string pattern) => Regex.IsMatch(identity, pattern, RegexOptions.IgnoreCase | RegexOptions.Multiline);
-        if (Has(@"\b(?:C9800[\w-]*|Catalyst\s*9800)\b|AireOS|Cisco Controller|Wireless Controller")) return "WLC";
-        if (Has(@"\b(?:AP[1236]G\d*|C[123]\d00-(?:K9W7|K9W8)|AIR-(?:AP|CAP|LAP)[\w-]+)\b|Cisco.*Aironet|AP-COS|\bC91[0-9]{2}[A-Z-]*\b")) return "AP";
-        if (Has(@"\b(?:ISR[\s-]*\d{4}|ASR[\s-]*\d{3,4}|C8[1235]\d{2}|C11\d{2}|CSR1000V|ISRG2|CGR[\s-]*\d{3,4}|CISCO(?:18|19|28|29|38|39)\d{2})[\w/-]*\b")) return "Router";
-        if (Has(@"NX-OS|Nexus Operating System|\b(?:CBS[23]\d\d|SG[235]\d\d|SF[235]\d\d)[\w-]*\b|Cisco Small Business|\bC1000[\w-]*\b|Catalyst") ||
-            SwitchModelRegex.IsMatch(identity)) return "Switch";
+        if (WlcIdentityRegex.IsMatch(identity)) return "WLC";
+        if (ApIdentityRegex.IsMatch(identity)) return "AP";
+        if (RouterIdentityRegex.IsMatch(identity)) return "Router";
+        if (SwitchIdentityRegex.IsMatch(identity) || SwitchModelRegex.IsMatch(identity)) return "Switch";
         return null;
     }
 
@@ -111,7 +120,7 @@ public static class NeighborDiscovery
             var remote = RemotePortIdRegex.Match(block);
             if (remote.Success) n.RemotePort = remote.Groups[1].Value.Trim();
             // CDP has no separate "host phone" TLV; IOS reports it inside capabilities.
-            if (Regex.IsMatch(block, @"Host Phone|Cisco IP Phone", RegexOptions.IgnoreCase)) n.IsPhone = true;
+            if (CdpHostPhoneRegex.IsMatch(block)) n.IsPhone = true;
             Classify(n);
             list.Add(n);
         }
@@ -126,10 +135,9 @@ public static class NeighborDiscovery
         // Some releases omit separators, so local-interface headers also delimit records.
         foreach (string block in LldpDetailBlocksRegex.Split(output))
         {
-            string Field(string label) => Regex.Match(block,
-                @"(?im)^[ \t]*(?:" + label + @")[ \t]*:[ \t]*([^\r\n]*)").Groups[1].Value.Trim();
-            string name = Field("System Name");
-            if (string.IsNullOrWhiteSpace(name) || name.Equals("not advertised", StringComparison.OrdinalIgnoreCase)) name = Field("Chassis id");
+            string name = LldpSystemNameFieldRegex.Match(block).Groups[1].Value.Trim();
+            if (string.IsNullOrWhiteSpace(name) || name.Equals("not advertised", StringComparison.OrdinalIgnoreCase))
+                name = LldpChassisIdFieldRegex.Match(block).Groups[1].Value.Trim();
             if (string.IsNullOrWhiteSpace(name)) continue;
             var enabled = LldpEnabledCapabilitiesRegex.Match(block);
             var description = LldpSystemDescriptionRegex.Match(block);
@@ -139,11 +147,11 @@ public static class NeighborDiscovery
                 DeviceName = name,
                 IpAddress = IsUsableDiscoveryAddress(ip) ? IPAddress.Parse(ip).ToString() : "",
                 Platform = description.Groups[1].Value.Trim(),
-                Capabilities = enabled.Success ? enabled.Groups[1].Value.Trim() : Field("System Capabilities"),
+                Capabilities = enabled.Success ? enabled.Groups[1].Value.Trim() : LldpSystemCapsFieldRegex.Match(block).Groups[1].Value.Trim(),
                 HasCapabilities = enabled.Success || LldpSystemCapabilitiesHeaderRegex.IsMatch(block),
                 IsLldp = true,
-                LocalPort = Field("Local Intf|Local Interface|Local Port id"),
-                RemotePort = Field("Port id")
+                LocalPort = LldpLocalPortFieldRegex.Match(block).Groups[1].Value.Trim(),
+                RemotePort = LldpRemotePortFieldRegex.Match(block).Groups[1].Value.Trim()
             };
             Classify(n);
             list.Add(n);
