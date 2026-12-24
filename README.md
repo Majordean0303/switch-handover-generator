@@ -4,8 +4,8 @@
 
 Parse Cisco Catalyst switch configurations, wireless AP operational logs, and read-only live SSH discovery sessions into client-ready handover deliverables. Reconcile multi-tier campus topologies, inspect unified port/VLAN/optic tables, and export presentation-grade Excel workbooks, CSVs, and interactive Draw.io (`.drawio`) diagrams.
 
-[![Version](https://img.shields.io/badge/version-2.1.0-0078D4.svg)](CHANGELOG.md)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555555.svg)](#download)
+[![Version](https://img.shields.io/badge/version-2.2.0-0078D4.svg)](CHANGELOG.md)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-555555.svg)](#download)
 [![Runtime](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/license-Freeware%20EULA-brightgreen.svg)](EULA.txt)
 [![Developer](https://img.shields.io/badge/developer-Yash%20Nalawde-blue.svg)](#support-and-license)
@@ -16,18 +16,18 @@ Parse Cisco Catalyst switch configurations, wireless AP operational logs, and re
 
 <a id="screenshots"></a>
 
-![Handover Workspace in Dark mode with site inputs, the Devices table for five synthetic switches, and the export bar](assets/screenshots/workspace-dark.png)
+![Handover Workspace in Dark mode with site inputs, the workspace tabs, the Devices table for five synthetic switches, and the export bar](assets/screenshots/workspace-dark.png)
 
-*Handover Workspace in v2.1.0 with five synthetic Catalyst captures (documentation addresses only). The top card holds site details and capture sources, the tabs show the parsed tables, and the bottom bar exports the deliverables.*
+*Handover Workspace in v2.2.0 with five synthetic Catalyst captures (invented data). The top card holds site details and capture sources, the tabs show the parsed tables, and the bottom bar exports the deliverables.*
 
 <a id="changelog"></a>
 
 > [!NOTE]
-> **What's New in v2.1.0** (11 December 2026)
-> - **Sidebar navigation:** Handover Workspace, Live SSH & Vault, Command Reference, Settings and About & System each have their own page, with a compact rail on narrow windows.
-> - **Settings and display scaling:** System Default, Dark (default) or Light theme, display scale presets from 75% to 125%, and <kbd>Ctrl</kbd>+<kbd>+</kbd>/<kbd>-</kbd>/<kbd>0</kbd> zoom.
-> - **Automatic updates:** The app checks for a newer release after startup, shows an **Update vX.Y.Z** button in the title bar, and installs SHA-256 verified updates silently.
-> - **Smarter discovery and diagrams:** CDP and LLDP neighbours are classified by advertised capabilities, and Draw.io layouts now match Network Health Reporter.
+> **What's New in v2.2.0** (25 December 2026)
+> - **See what happened to every file:** The new **Sources & log** tab gives each capture a status and reason, and one bad file no longer stops the analysis.
+> - **Readiness and Topology tabs:** Read the findings critical first, and preview and arrange the diagram before you export it.
+> - **Live capture results:** A result per device, a Cancel button, a dated folder for each run, and keyboard-interactive SSH login.
+> - **Linux installer:** `./install.sh` installs and updates without root.
 > - [View complete changes in the Changelog](CHANGELOG.md)
 
 ---
@@ -42,7 +42,7 @@ Parse Cisco Catalyst switch configurations, wireless AP operational logs, and re
 | Collect live captures over SSH | **Sidebar → Live SSH & Vault** | [Seed ranges, CDP/LLDP traversal, and hop limits](#live-ssh-and-credential-vault) |
 | Save and reuse device logins | **Live SSH & Vault → Encrypted Credential Vault** | [AES-256-GCM vault setup and credential failover](#live-ssh-and-credential-vault) |
 | Copy required show commands | **Sidebar → Command Reference** | [Catalyst switch and AP capture profiles](#what-to-capture) |
-| Inspect hardware, ports, VLANs, and SFPs | **Handover Workspace → Devices through Evidence log tabs** | [7 data tables, search filter, and readiness checks](#tables-and-diagnostics) |
+| Inspect hardware, ports, VLANs, and SFPs | **Handover Workspace → Devices through Sources & log tabs** | [10 tabs, search filter, and readiness checks](#tables-and-diagnostics) |
 | Export handover workbooks or diagrams | **Handover Workspace → Export Reports bar** | [Excel, CSV, Report ZIP, and Draw.io formats](#deliverables) |
 | Switch theme, scale, or redaction defaults | **Sidebar → Settings** | [Theme and display scaling](#settings-and-display) |
 | Check release notes or install updates | **Sidebar → About & System** | [Release history and verified updates](#updates) |
@@ -57,19 +57,19 @@ Choose the package for your operating system. All packages are self-contained an
 
 | Platform | Architecture | Package | How to Start |
 | :--- | :--- | :--- | :--- |
-| **Windows** | x64 (Installer) | `SwitchHandoverGenerator_Setup_v2.1.0.exe` | Run the per-user setup wizard (no admin rights required); launches from Start menu or Desktop shortcut. |
+| **Windows** | x64 (Installer) | `SwitchHandoverGenerator_Setup_v2.2.0.exe` | Run the per-user setup wizard (no admin rights required); launches from the Start menu, or from a desktop shortcut if you tick that option. |
 | **Windows** | x64 (Portable ZIP) | `SwitchHandoverGenerator-win-x64.zip` | Extract the archive and run `SwitchHandover.Desktop.exe`. |
 | **Windows** | x64 (Standalone) | `SwitchHandover.Desktop.exe` | Launch directly from Explorer or command line. |
-| **macOS** | Apple Silicon | `SwitchHandoverGenerator-osx-arm64.zip` | Extract archive and drag `SwitchHandoverGenerator.app` to `/Applications`. |
-| **macOS** | Intel x64 | `SwitchHandoverGenerator-osx-x64.zip` | Extract archive and drag `SwitchHandoverGenerator.app` to `/Applications`. |
-| **Linux** | x64 | `SwitchHandoverGenerator-linux-x64.tar.gz` | Extract, run `chmod +x SwitchHandover.Desktop`, and execute `./SwitchHandover.Desktop`. |
-| **Linux** | ARM64 | `SwitchHandoverGenerator-linux-arm64.tar.gz` | Extract, run `chmod +x SwitchHandover.Desktop`, and execute `./SwitchHandover.Desktop`. |
+| **Linux** | x64 | `SwitchHandoverGenerator-linux-x64.tar.gz` | Extract and run `./install.sh`, or run `./SwitchHandover.Desktop` without installing. |
+| **Linux** | ARM64 | `SwitchHandoverGenerator-linux-arm64.tar.gz` | Same steps as x64. Built, but not yet started on a real ARM64 machine. |
+
+There is no macOS download.
 
 [View all available release packages and checksums](https://github.com/LazyAutomatar/Switch-Handover-Generator/releases)
 
 ### Install on Linux
 
-1. Download `SwitchHandoverGenerator-linux-x64.tar.gz` from the releases page.
+1. Download `SwitchHandoverGenerator-linux-x64.tar.gz` from the releases page. On ARM64, take `SwitchHandoverGenerator-linux-arm64.tar.gz` and use `arm64` in place of `x64` below.
 2. Extract the archive and run the installer (no `sudo` required):
    ```bash
    tar -xzf SwitchHandoverGenerator-linux-x64.tar.gz
@@ -84,33 +84,36 @@ Choose the package for your operating system. All packages are self-contained an
 
 | Item | Requirement |
 | :--- | :--- |
-| Operating system | Windows 10 or 11 (x64), macOS 12 or later (Apple Silicon or Intel), or a current 64-bit Linux desktop (x64 or ARM64) |
+| Operating system | Windows 10 or 11 (x64), or a current 64-bit Linux desktop (x64 or ARM64) |
 | Runtime | None. Every package is self-contained. |
 | Disk and memory | About 250 MB free disk space and 4 GB RAM. Large multi-site captures benefit from 8 GB. |
-| Network (live mode only) | SSH (TCP 22) or Telnet (TCP 23) reach to the switches, and a read-only account that can run `show` commands in privileged EXEC |
+| Network (live mode only) | SSH (TCP 22) reach to the switches, and a read-only account that can run `show` commands in privileged EXEC |
 | Display | 1280 x 720 or larger. The interface scales automatically at 125%, 150% and 175% Windows display settings. |
 
 > [!TIP]
-> - **Non-admin Windows install:** The setup wizard installs into `%LOCALAPPDATA%\Programs\SwitchHandoverGenerator` without a UAC prompt. Windows may show a SmartScreen prompt; compare `Get-FileHash .\SwitchHandoverGenerator_Setup_v2.1.0.exe -Algorithm SHA256` with the `sha256` value in the release's `update_manifest.json`.
-> - **Silent install:** `SwitchHandoverGenerator_Setup_v2.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` installs without prompts for scripted roll-outs.
+> - **Non-admin Windows install:** The setup wizard installs into `%LOCALAPPDATA%\Programs\SwitchHandoverGenerator` without a UAC prompt.
+> - **Unsigned Windows files:** The Windows files of this version are not code-signed, so Windows shows an "unknown publisher" or SmartScreen notice. Before you run the installer, compare `Get-FileHash .\SwitchHandoverGenerator_Setup_v2.2.0.exe -Algorithm SHA256` with the `sha256` value in the release's `update_manifest.json`. The `packages` list in that file holds the hashes of the ZIP and the standalone `.exe`.
+> - **Silent install:** `SwitchHandoverGenerator_Setup_v2.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` installs without prompts for scripted roll-outs.
 
 <a id="settings-and-display"></a>
 
 ### Settings and display
 
-Open **Settings** at the bottom of the sidebar to choose **System Default**, **Dark Mode** (the default) or **Light Mode**, and a display scale. **Auto** picks 100%, 85% or 75% from your Windows display scaling; presets run from 75% to 125%. The title-bar theme button switches between Dark and Light, and <kbd>Ctrl</kbd>+<kbd>+</kbd>, <kbd>Ctrl</kbd>+<kbd>-</kbd> and <kbd>Ctrl</kbd>+<kbd>0</kbd> zoom in, zoom out and return to Auto. Settings also holds the handover defaults (location type, SFP and all-ports sheets, vault failover) and the log redaction switch.
+Open **Settings** at the bottom of the sidebar to choose **System Default**, **Dark Mode** (the default) or **Light Mode**, and a display scale. **Auto** picks 100%, 85% or 75% from your Windows display scaling; presets run from 75% to 125%. The title-bar theme button switches between Dark and Light, and <kbd>Ctrl</kbd>+<kbd>+</kbd>, <kbd>Ctrl</kbd>+<kbd>-</kbd> and <kbd>Ctrl</kbd>+<kbd>0</kbd> zoom in, zoom out and return to Auto. Settings also holds the handover defaults (location type, SFP and all-ports sheets, vault failover) and the log redaction switch. Theme, scale, these defaults and the live capture options (CDP/LLDP traversal, APs, workers, hops) are remembered for the next start.
 
 <details>
-<summary><b>Screenshots: every page in Dark and Light mode</b></summary>
+<summary><b>Screenshots: pages in Dark and Light mode, Readiness and Topology tabs</b></summary>
 
 | Page | Dark | Light |
 | :--- | :---: | :---: |
-| Handover Workspace | ![Handover Workspace, Dark](assets/screenshots/workspace-dark.png) | ![Handover Workspace, Light](assets/screenshots/workspace-light.png) |
-| Live SSH & Vault | ![Live SSH and Credential Vault, Dark](assets/screenshots/live-ssh-dark.png) | ![Live SSH and Credential Vault, Light](assets/screenshots/live-ssh-light.png) |
-| Settings | ![Settings, Dark](assets/screenshots/settings-dark.png) | ![Settings, Light](assets/screenshots/settings-light.png) |
-| About & System | ![About and System, Dark](assets/screenshots/about-dark.png) | ![About and System, Light](assets/screenshots/about-light.png) |
+| Handover Workspace | ![Handover Workspace with the Devices table, Dark](assets/screenshots/workspace-dark.png) | ![Handover Workspace with the Devices table, Light](assets/screenshots/workspace-light.png) |
+| Live SSH & Vault | ![Live SSH page with seed targets and capture options beside the new-vault form, Dark](assets/screenshots/live-ssh-dark.png) | ![Live SSH page with seed targets and capture options beside the new-vault form, Light](assets/screenshots/live-ssh-light.png) |
+| Settings | ![Settings with theme, display scaling and handover defaults, Dark](assets/screenshots/settings-dark.png) | ![Settings with theme, display scaling and handover defaults, Light](assets/screenshots/settings-light.png) |
+| About & System | ![About and System showing version 2.2.0 and developer details, Dark](assets/screenshots/about-dark.png) | ![About and System showing version 2.2.0 and developer details, Light](assets/screenshots/about-light.png) |
+| Readiness tab | ![Readiness tab listing warnings before information findings, each with a recommendation, Dark](assets/screenshots/workspace-readiness-dark.png) | |
+| Topology tab | ![Topology preview with a core switch linked to four access switches, part of the diagram in view, Dark](assets/screenshots/workspace-topology-dark.png) | |
 
-All screenshots use synthetic captures with documentation addresses.
+All screenshots use synthetic captures with documentation and private example addresses.
 
 </details>
 
@@ -129,13 +132,14 @@ All screenshots use synthetic captures with documentation addresses.
 
 1. **Configure Site & Inputs:**
    - Open **Handover Workspace** from the sidebar. In the top card, enter **Location name** (required), select **Location type** (`Branch`, `DC`, `DR`, or `Vendor`), and optionally specify **Mgmt VLAN** (`1–4094`).
-   - Toggle **SFP inventory** and **All ports** as needed, then click **Files / ZIP**, **Folder** (replaces current selection), or drag-and-drop capture logs/archives onto the window.
+   - Toggle **SFP inventory** and **All ports** as needed, then click **Files / ZIP** or **Folder**, or drag and drop captures onto the window. Each adds to the selection; the source list removes single items and flags missing paths, and **Clear** empties it.
 2. **Run Analysis:**
-   - Click **Analyze captures**. The parallel parser processes eligible captures (up to `256 MiB` per file / `2 GiB` total) while reporting progress and honoring **Cancel** mid-run.
+   - Click **Analyze captures**. The parallel parser processes eligible captures (up to `1,000` files, `256 MiB` per file and `2 GiB` total; inside a ZIP, `128 MiB` per file and `512 MiB` per archive) while reporting progress and honoring **Cancel** mid-run.
+   - A file that cannot be used does not stop the run. **Sources & log** lists it with the reason.
    - If a specified **Mgmt VLAN** is not present in the analyzed switch VLAN tables or no devices are recognized, a pop-up alert notifies you immediately.
 3. **Inspect Unified Tables:**
-   - Switch across the **8 pill tabs**: **Devices**, **Neighbor ports**, **SFP inventory**, **All ports**, **VLANs & Subnets**, **Port capacity**, **Port-Channels**, and **Evidence log**.
-   - Use **Filter tables...** in the top card to filter rows across all tables in real time.
+   - Switch across the **10 tabs**: **Devices**, **Neighbors**, **SFPs**, **All ports**, **VLANs**, **Capacity**, **Port-Channels**, **Readiness**, **Topology**, and **Sources & log**.
+   - Use **Filter tables...** in the top card to filter the rows of the device, port, SFP, VLAN, capacity, Port-Channel and readiness tables.
 4. **Export Handover Deliverables:**
    - Use the **Export Reports** bar at the bottom to generate **Excel (.xlsx)**, a single-table **Export CSV**, **Report ZIP** (Excel + 8 CSVs + `.drawio`), or standalone **Draw.io (.drawio)**.
 
@@ -145,13 +149,14 @@ All screenshots use synthetic captures with documentation addresses.
 
 ## Live SSH and Credential Vault
 
-Open **Live SSH & Vault** from the sidebar (or the **Live SSH & Vault** button in the workspace). When a live run finishes, the app returns to the workspace and analyses the new captures.
+Open **Live SSH & Vault** from the sidebar (or the **Live SSH & Vault** button in the workspace). When a live run finishes, the app analyses the new captures. It returns to the workspace if every device was captured; otherwise it stays on this page and lists each device as **Captured**, **Login failed**, **Unreachable** or **Failed** with the reason. **Cancel** stops a run.
 
-- **Target Expansion:** Enter individual IPv4 addresses, CIDR subnets (`/20`–`/32`), short or full IPv4 ranges (e.g., `192.168.1.10-50` or `192.168.1.10-192.168.1.50`), or import a `.txt`/`.csv` IP list. Comment lines (`#`, `!`, `//`) are automatically ignored.
+- **Target Expansion:** Enter individual IPv4 addresses, CIDR subnets (`/20`–`/32`), short or full IPv4 ranges (e.g., `192.168.1.10-50` or `192.168.1.10-192.168.1.50`), or import a `.txt`/`.csv` IP list. Comment lines (`#`, `!`, `//`) are automatically ignored. Typos and subnets larger than `/20` are listed with a reason, and the run does not start until they are fixed.
 - **Bounded Multi-Hop Discovery:** Configure **Parallel workers** (`1–32`), **Max hops** (`0–32`), **Traverse CDP/LLDP**, **Include APs**, and optional **Subnet limit** filtering (capped at `512` devices). Discovery reads both CDP and LLDP neighbour details and trusts the advertised capabilities first (switch, router, WLAN access point), falling back to the platform model only when none are advertised. Unusable management addresses (`0.0.0.0`, loopback, link-local, multicast), IP phones, hosts and servers are never crawled.
+- **SSH Login:** Password and keyboard-interactive logins are both answered. With several credentials, the one that last worked is tried first.
 - **Read-Only Execution & Paging:** Every SSH session enforces a read-only guard that rejects configuration writes, reloads, and destructive commands before transmission, and falls back to `terminal datadump` on Cisco Small Business switches.
 - **Encrypted Credential Vault:** Store named device credential presets locally in an **AES-256-GCM** encrypted vault (`PBKDF2-SHA256`, `600,000` iterations) derived from a `12+` character master password. Vault keys are scrubbed from memory on lock and application exit. Enable **Vault failover** to automatically try saved presets when primary credentials fail.
-- **Capture Archive:** Export raw collected transcripts directly via **Export Captures ZIP**.
+- **Capture Archive:** Each run saves into its own dated folder unless you pick one. Export the raw transcripts with **Export Captures ZIP**.
 
 ---
 
@@ -190,18 +195,20 @@ ACCESS-EAST#show running-config
 
 ## Tables and Diagnostics
 
-All 7 structured data tables feature unified left-aligned typography, resizable/sortable columns, and live search filtering, paired with an **Evidence log** tab:
+The table tabs have resizable, sortable columns. The search box filters all of them except **Sources & log**.
 
 | Tab | Key Columns & Operational Purpose |
 | :--- | :--- |
-| **Devices** | Location, Type, Hostname, Stack, Role, IP Address, Device Type, Model, Serial No., Firmware, Boot Mode, Ports, MAC Address, Gateway, PSUs |
-| **Neighbor ports** | Hostname, Device IP, Port, Description, State, Mode, VLAN, Port-Ch, Media, Neighbor Host, Neighbor IP, Neighbor Port |
-| **SFP inventory** | Location, Type, Hostname, Device IP, Interface, Description, Optic PID, Serial Number, In Use |
+| **Devices** | Location, Type, Hostname, Stack, Role, IP Address, Device Type, Model, Serial No., Firmware, Boot, Ports, MAC Address, Gateway, PSUs |
+| **Neighbors** | Hostname, Device IP, Port, Description, State, Mode, VLAN, Port-Ch, Media, Neighbor Host, Neighbor IP, Neighbor Port |
+| **SFPs** | Location, Type, Hostname, Device IP, Interface, Description, Optic PID, Serial Number, In Use |
 | **All ports** | Complete interface baseline including Access/Trunk/Routed mode, Voice VLAN, Speed, Duplex, Media, and Neighbor |
-| **VLANs & Subnets** | VLAN ID, VLAN Name, SVI IP Address, Subnet Mask, SVI State, Gateway VIP (HSRP/VRRP), DHCP Helpers |
-| **Port capacity** | Total, Up, Down, Admin Down, Err-Disabled, Access/Trunk/Routed counts, Total/Active SFPs, and Utilization % |
+| **VLANs** | VLAN ID, VLAN Name, SVI IP Address, Subnet Mask, SVI State, Gateway VIP (HSRP/VRRP), DHCP Helpers |
+| **Capacity** | Total, Up, Down, Admin Down, Err-Disabled, Access/Trunk/Routed counts, Total/Active SFPs, and Utilization % |
 | **Port-Channels** | Bundle ID, Protocol (LACP/PAgP), Mode, VLANs, Member Ports, Count, Peer Hostname |
-| **Evidence log** | Redacted per-file parse progress, reconciliation warnings, and live SSH capture logs |
+| **Readiness** | Severity, Category, Hostname, Device IP, Target, Finding, Recommendation; critical first |
+| **Topology** | Diagram preview: drag devices, zoom, **Reset layout** |
+| **Sources & log** | Status, File, Selected as, Hostname and Detail for each capture file, and the redacted evidence log with **Copy** and **Save** |
 
 ### Port Utilization Metric
 
@@ -209,7 +216,7 @@ $$\text{Port Utilization} = \left( \frac{\text{Connected (Up) Ports}}{\text{Tota
 
 ### Handover Readiness & Secret Redaction
 
-- **Automated Readiness Checks:** Flags single active power supplies, legacy `BUNDLE` boot mode, missing NTP servers or default gateways, unused optical transceivers, `err-disabled` interfaces, half-duplex links, unpruned all-VLAN trunks, and uncaptured neighbor switches.
+- **Automated Readiness Checks:** Flags single active power supplies, legacy `BUNDLE` boot mode, missing NTP servers or default gateways, unused optical transceivers, `err-disabled` interfaces, half-duplex links, unpruned all-VLAN trunks, and neighbors with no capture of their own.
 - **Secret Redaction:** Passwords, Type 5/7/8/9 hashes, enable secrets, SNMP communities, SNMPv3 auth/priv passwords, TACACS/RADIUS and server keys, PSKs, `key=value` secrets, and private key blocks are redacted before findings or logs are displayed or exported. Descriptive text such as "password incorrect" stays readable.
 
 ---
@@ -218,7 +225,7 @@ $$\text{Port Utilization} = \left( \frac{\text{Connected (Up) Ports}}{\text{Tota
 
 ## Topology and Draw.io Export
 
-Topology generation reconciles captured device identities, classifies network tiers, and exports hierarchical Draw.io diagrams. Layout and connector routing match Network Health Reporter, so the same captures produce the same diagram in both tools:
+Topology generation reconciles captured device identities, classifies network tiers, and exports hierarchical Draw.io diagrams. Layout and connector routing match Network Health Reporter, so the same captures produce the same diagram in both tools. Devices you move on the **Topology** tab keep their new place in the Draw.io export:
 
 - **Automatic Role & Tier Classification:** Classifies `Core`, `Distribution`, `Access`, `Router`, `Firewall`, `AP`, `Phone`, `Server`, and `External` devices from model, platform, capability, and hostname evidence without inventing links or addresses.
 - **Parent-Switch Leaf Attachment:** Attaches discovered APs (`AIR-`, `C91`, `CW91`, `Aironet`, `WLAN` capabilities) directly beneath their parent access switch.
@@ -232,8 +239,8 @@ Topology generation reconciles captured device identities, classifies network ti
 
 | Deliverable | Format | Trigger | Primary Contents |
 | :--- | :---: | :--- | :--- |
-| **Complete Handover Workbook** | `.xlsx` | **Excel (.xlsx)** | 8 formatted worksheets with auto-filters and zebra styling |
-| **Single-Table CSV** | `.csv` | **Export CSV** | Selected table (`Neighbor Ports`, `Devices`, `SFP Inventory`, `All Ports`, `VLANs & Subnets`, `Port Capacity`, `Port-Channels`) |
+| **Complete Handover Workbook** | `.xlsx` | **Excel (.xlsx)** | Up to 8 formatted worksheets with auto-filters and zebra styling; optional sheets with no rows are left out |
+| **Single-Table CSV** | `.csv` | **Export CSV** | Selected table (`Neighbor Ports`, `Devices`, `SFP Inventory`, `All Ports`, `VLANs & Subnets`, `Port Capacity`, `Port-Channels`, `Readiness Audit`) |
 | **Network Topology** | `.drawio` | **Draw.io (.drawio)** | Interactive Draw.io topology diagram |
 | **Complete Report Bundle** | `.zip` | **Report ZIP** | `Complete_Handover.xlsx`, all 8 CSV reports, and `Handover_Topology.drawio` |
 
@@ -258,7 +265,7 @@ Topology generation reconciles captured device identities, classifies network ti
 
 A few seconds after startup the app checks the latest release of [LazyAutomatar/Switch-Handover-Generator](https://github.com/LazyAutomatar/Switch-Handover-Generator/releases). When a newer version exists, an **Update vX.Y.Z** button appears in the title bar. Click it, or open **About & System → Check for Updates**, to read the release notes and review the update.
 
-On Windows, **Download & Install** fetches the installer from the official release only, checks its SHA-256 checksum, closes the app, installs silently and relaunches. On macOS and Linux, **Browse Releases** opens the downloads page. **About & System → Release Changelog & History** lists the installed release notes offline. Offline or air-gapped machines skip the check silently.
+On Windows, **Download & install update** fetches the installer from the official release only, checks its SHA-256 checksum, closes the app, installs silently and relaunches. On Linux, **Browse Releases** opens the releases page; to update, install the newer archive as described above. **About & System → Release Changelog & History** lists the installed release notes offline. Offline or air-gapped machines skip the check silently.
 
 ---
 

@@ -2,6 +2,31 @@
 
 Changes for Switch Handover Generator are tracked independently from the other network applications.
 
+## [2.2.0] - 2026-12-25
+
+### Added
+- **Sources & log tab:** Every capture file gets its own status (Parsed, Skipped, Not recognised, Duplicate or Failed) with the reason, and the evidence log can be copied or saved.
+- **Readiness tab:** Readiness findings are listed critical first and can be exported as a Readiness Audit CSV.
+- **Topology tab:** Preview the diagram before export, move devices and zoom. Draw.io and Report ZIP exports use the layout shown.
+- **Source list:** Review the selected files, ZIPs and folders, remove any of them, and see missing paths flagged.
+- **Live results per device:** Each target shows Captured, Login failed, Unreachable or Failed, and a run can be cancelled from the Live SSH page.
+- **Linux installer:** `./install.sh` installs, updates and adds a menu entry without root.
+
+### Changed
+- **Adding folders:** Folder now adds to the selection instead of replacing it.
+- **Seed entries:** Typos and oversized subnets are reported with a reason before a live run starts.
+- **Capture folders:** Each live run saves into its own dated folder unless you pick one, and the last login that worked is tried first.
+- **Remembered settings:** Theme, display scale and handover and live capture options are kept for the next start.
+- **Clearer state:** Analyze stays off until the inputs are complete, exports stay off until there are results, and a notice appears when inputs change after an analysis.
+- **Menu button:** The button now sits in the title bar, so there is no empty strip beside the menu.
+- **Parsing:** Text patterns are prepared once instead of again for each line or port.
+
+### Fixed
+- **Bad files:** One unreadable or unrelated file no longer stops the analysis or adds an empty device, and a device captured twice is counted once, from the newest file.
+- **SSH login:** Switches that ask for the password step by step (keyboard-interactive) now accept the login.
+- **Labels:** The disabled Excel button is readable in light mode, and the location field hint is no longer cut off.
+- **Status line:** Late progress messages no longer overwrite the final result.
+
 ## [2.1.0] - 2026-12-11
 
 ### Added
