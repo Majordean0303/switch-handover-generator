@@ -1,0 +1,124 @@
+name: Build Release Artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (X.Y.Z)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: Build Release Artifacts
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate version input
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Invalid version '$($env:RELEASE_VERSION)'. Expected X.Y.Z."
+          }
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run tests
+        shell: pwsh
+        run: ./scripts/test-all.ps1 -Configuration Release
+
+      - name: Cache Inno Setup
+        id: cache-inno
+        uses: actions/cache@v4
+        with:
+          path: 'C:\Program Files (x86)\Inno Setup 6'
+          key: inno-setup-6
+
+      - name: Install Inno Setup 6
+        if: steps.cache-inno.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
+          }
+
+      - name: Build all release packages
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          ./publish-all.ps1 -Target all -Configuration Release -Version $env:RELEASE_VERSION -UnsignedWindows
+
+      - name: Verify artifacts, manifest, and Linux permissions
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          $ver = $env:RELEASE_VERSION
+          $expected = @(
+            'dist/update_manifest.json',
+            'dist/SwitchHandover.Desktop.exe',
+            'dist/SwitchHandoverGenerator-win-x64.zip',
+            'dist/SwitchHandoverGenerator_Setup.exe',
+            "dist/SwitchHandoverGenerator_Setup_v$ver.exe",
+            'dist/SwitchHandoverGenerator-osx-arm64.zip',
+            'dist/SwitchHandoverGenerator-osx-x64.zip',
+            'dist/SwitchHandoverGenerator-linux-x64.tar.gz',
+            'dist/SwitchHandoverGenerator-linux-arm64.tar.gz'
+          )
+          foreach ($f in $expected) {
+            if (-not (Test-Path -LiteralPath $f -PathType Leaf)) {
+              throw "Missing expected release file: $f"
+            }
+          }
+
+          $manifest = Get-Content -LiteralPath 'dist/update_manifest.json' -Raw | ConvertFrom-Json
+          if ($manifest.version -ne $ver) {
+            throw "Manifest version '$($manifest.version)' does not match '$ver'."
+          }
+          $setupPath = "dist/SwitchHandoverGenerator_Setup_v$ver.exe"
+          $actualHash = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($manifest.sha256.ToLowerInvariant() -ne $actualHash) {
+            throw "Manifest sha256 '$($manifest.sha256)' does not match $setupPath ($actualHash)."
+          }
+          $actualSize = (Get-Item -LiteralPath $setupPath).Length
+          if ($manifest.fileSizeBytes -ne $actualSize) {
+            throw "Manifest fileSizeBytes '$($manifest.fileSizeBytes)' does not match $actualSize."
+          }
+
+          foreach ($rid in @('linux-x64', 'linux-arm64')) {
+            $archive = "dist/SwitchHandoverGenerator-$rid.tar.gz"
+            $listing = & tar -tvzf $archive
+            if ($LASTEXITCODE -ne 0) { throw "Failed to list $archive." }
+            $folder = "SwitchHandoverGenerator-$rid"
+            foreach ($entry in @("$folder/SwitchHandover.Desktop", "$folder/install.sh", "$folder/uninstall.sh")) {
+              $line = $listing | Where-Object { $_ -match "(?:^|\s)\.?/?$([regex]::Escape($entry))$" } | Select-Object -First 1
+              if (-not $line) { throw "Missing $entry in $archive." }
+              if ($line -notmatch '^-rwxr-xr-x(?:\s|$)') {
+                throw "Expected 0755 (-rwxr-xr-x) for $entry in $archive, got: $line"
+              }
+            }
+          }
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+          retention-days: 7
+          if-no-files-found: error
