@@ -24,6 +24,7 @@ Changes for Switch Handover Generator are tracked independently from the other n
 ### Fixed
 - **Bad files:** One unreadable or unrelated file no longer stops the analysis or adds an empty device, and a device captured twice is counted once, from the newest file.
 - **SSH login:** Switches that ask for the password step by step (keyboard-interactive) now accept the login.
+- **Small windows:** In the workspace every button can be reached: the menu shrinks to icons sooner and the page scrolls sideways when needed.
 - **Labels:** The disabled Excel button is readable in light mode, and the location field hint is no longer cut off.
 - **Status line:** Late progress messages no longer overwrite the final result.
 

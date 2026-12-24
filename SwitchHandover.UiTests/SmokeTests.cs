@@ -245,8 +245,14 @@ public class SmokeTests
             await model.AnalyzeAsync();
             model.Seed = "10.20.0.1" + Environment.NewLine + "10.20.0.0/29";
 
-            void SaveFrame(string fileName)
+            async Task SaveFrame(string fileName)
             {
+                // Colours fade after a theme or state change; wait so no picture is taken halfway.
+                for (int i = 0; i < 8; i++)
+                {
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick(5);
+                    await Task.Delay(50);
+                }
                 // README screenshots never show an update pill.
                 model.IsUpdateAvailable = false;
                 Dispatcher.UIThread.RunJobs();
@@ -263,23 +269,61 @@ public class SmokeTests
             {
                 model.NavigateCommand.Execute(page);
                 model.SetTheme(1);
-                SaveFrame($"{name}-dark.png");
+                await SaveFrame($"{name}-dark.png");
                 model.SetTheme(2);
-                SaveFrame($"{name}-light.png");
+                await SaveFrame($"{name}-light.png");
             }
             model.SetTheme(1);
             model.NavigateCommand.Execute("Workspace");
             foreach (var (tab, name) in new[] { (MainViewModel.ReadinessTabIndex, "readiness"), (MainViewModel.TopologyTabIndex, "topology"), (MainViewModel.SourcesTabIndex, "sources") })
             {
                 model.SelectedTabIndex = tab;
-                SaveFrame($"workspace-{name}-dark.png");
+                await SaveFrame($"workspace-{name}-dark.png");
             }
             model.SelectedTabIndex = 0;
+
+            // Not used in the README: shows whether the smallest window still fits.
+            window.Width = 760;
+            window.Height = 560;
+            await SaveFrame("workspace-small-dark.png");
         }
         finally
         {
             window.Close();
         }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(760, false)]
+    [InlineData(1100, false)]
+    [InlineData(1280, true)]
+    [InlineData(1440, true)]
+    public async Task Workspace_buttons_stay_reachable_at_every_window_width(double width, bool paneOpen)
+    {
+        var window = new MainWindow { Width = width, Height = 700 };
+        try
+        {
+            window.Show();
+            // The menu slides open or shut; measure after it has settled.
+            for (int i = 0; i < 10; i++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(5);
+                await Task.Delay(50);
+            }
+            window.UpdateLayout();
+            Assert.Equal(paneOpen, window.FindControl<FluentAvalonia.UI.Controls.NavigationView>("RootNavigation")!.IsPaneOpen);
+            var scroll = window.FindControl<ScrollViewer>("WorkspaceScroll")!;
+            var content = window.FindControl<Grid>("WorkspaceContent")!;
+            var analyze = window.FindControl<Button>("AnalyzeButton")!;
+            var end = analyze.TranslatePoint(new Point(analyze.Bounds.Width, 0), content)!.Value.X;
+            Assert.InRange(end, 1, content.Bounds.Width);
+            // Everything in the content can be brought into view by scrolling.
+            Assert.True(scroll.Extent.Width >= content.Bounds.Width);
+            if (width >= 1280)
+                Assert.True(scroll.Extent.Width <= scroll.Viewport.Width + 1, $"needless scroll bar: {scroll.Extent.Width} in {scroll.Viewport.Width}, window {window.ClientSize.Width}, page {window.FindControl<Grid>("PageHost")!.Bounds}");
+        }
+        finally { window.Close(); }
     }
 
     [Fact]

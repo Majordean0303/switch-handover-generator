@@ -204,7 +204,9 @@
           <Grid x:Name="PageHost">
             <!-- PAGE: Handover Workspace -->
             <Grid IsVisible="{Binding IsWorkspacePage}">
-        <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20,16,20,16">
+        <!-- Below the width the input and export rows need, the page scrolls sideways instead of hiding buttons -->
+        <ScrollViewer x:Name="WorkspaceScroll" Margin="20,16,20,16" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <Grid x:Name="WorkspaceContent" HorizontalAlignment="Left" RowDefinitions="Auto,Auto,*,Auto">
 
           <!-- 1. UPPER HORIZONTAL INPUT SECTION -->
           <Border Grid.Row="0" Margin="0,0,0,10"
@@ -721,6 +723,7 @@
             </Grid>
           </Border>
         </Grid>
+        </ScrollViewer>
             </Grid>
 
             <!-- PAGE: Live SSH Discovery & Credential Vault -->

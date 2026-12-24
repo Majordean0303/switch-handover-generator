@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        WorkspaceScroll.SizeChanged += (_, _) => FitWorkspaceWidth();
         DataContext = _model;
 
         UpdateTitleBarMetrics();
@@ -156,9 +157,8 @@ public partial class MainWindow : Window
         ThemeToggleLabel.IsVisible = width >= 850;
         double scale = _model.Zoom > 0 ? _model.Zoom : 1;
         double contentWidth = width / scale;
-        // Match Network Health Reporter: an expanded, labelled pane at normal widths,
-        // falling back to the compact icon rail only when the window is genuinely narrow.
-        if (contentWidth < 820)
+        // An expanded, labelled pane where the workspace fits beside it, the compact icon rail below that.
+        if (contentWidth < 1276)
         {
             RootNavigation.PaneDisplayMode = NavigationViewPaneDisplayMode.LeftCompact;
             RootNavigation.IsPaneOpen = false;
@@ -169,6 +169,11 @@ public partial class MainWindow : Window
             RootNavigation.IsPaneOpen = true;
         }
     }
+
+    internal const double WorkspaceMinWidth = 1016;
+
+    private void FitWorkspaceWidth()
+        => WorkspaceContent.Width = Math.Max(WorkspaceMinWidth, WorkspaceScroll.Bounds.Width);
 
     private void OnPaneToggleClick(object? sender, RoutedEventArgs e)
         => RootNavigation.IsPaneOpen = !RootNavigation.IsPaneOpen;
