@@ -108,6 +108,10 @@
     <Style Selector="Button.success TextBlock, Button.success ui|SymbolIcon">
       <Setter Property="TextElement.Foreground" Value="#FFFFFF" />
     </Style>
+    <!-- A disabled button drops the green fill, so white text would vanish in light mode -->
+    <Style Selector="Button.success:disabled TextBlock, Button.success:disabled ui|SymbolIcon">
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+    </Style>
     <Style Selector="Button.success:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#10B981" />
       <Setter Property="Foreground" Value="#FFFFFF" />

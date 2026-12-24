@@ -10,10 +10,10 @@
   #define MyAppInstallFolder "SwitchHandoverGenerator"
 #endif
 #ifndef MyAppVersion
-  #define MyAppVersion "2.1.0"
+  #define MyAppVersion "2.2.0"
 #endif
 #ifndef MyAppNumericVersion
-  #define MyAppNumericVersion "2.1.0"
+  #define MyAppNumericVersion "2.2.0"
 #endif
 #ifndef MyAppSourceDir
   #define MyAppSourceDir "dist\win-x64"

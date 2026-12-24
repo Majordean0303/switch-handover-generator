@@ -1,6 +1,6 @@
 ; Inno Setup Script for Switch Handover Generator (Non-Admin / Per-User Installation)
 #define MyAppName "Switch Handover Generator"
-#define MyAppVersion "2.1.0"
+#define MyAppVersion "2.2.0"
 #define MyAppPublisher "Yash Nalawde"
 #define MyAppURL "https://github.com/LazyAutomatar/Switch-Handover-Generator"
 #define MyAppExeName "SwitchHandover.Desktop.exe"

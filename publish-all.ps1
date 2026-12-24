@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("all", "win", "mac", "linux", "win-x64", "osx-arm64", "osx-x64", "linux-x64", "linux-arm64")]
+    [ValidateSet("all", "win-linux", "win", "mac", "linux", "win-x64", "osx-arm64", "osx-x64", "linux-x64", "linux-arm64")]
     [string]$Target = "all",
     [string]$Configuration = "Release",
     [string]$Version = "",
@@ -120,11 +120,11 @@ Write-Host " Switch Handover Generator - Multi-Platform Packager" -ForegroundCol
 Write-Host " Target: $Target | Version: $Version | Repo: $Repo" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
-$buildWin = $Target -in @("all", "win", "win-x64")
+$buildWin = $Target -in @("all", "win-linux", "win", "win-x64")
 $buildMacArm = $Target -in @("all", "mac", "osx-arm64")
 $buildMacX64 = $Target -in @("all", "mac", "osx-x64")
-$buildLinuxX64 = $Target -in @("all", "linux", "linux-x64")
-$buildLinuxArm64 = $Target -in @("all", "linux", "linux-arm64")
+$buildLinuxX64 = $Target -in @("all", "win-linux", "linux", "linux-x64")
+$buildLinuxArm64 = $Target -in @("all", "win-linux", "linux", "linux-arm64")
 
 if ($buildWin -and -not $UnsignedWindows) {
     & (Join-Path $ScriptDir 'scripts/sign-windows-artifact.ps1') -CheckCertificateOnly -AllowDevelopmentCertificate:$AllowDevelopmentCertificate
@@ -153,7 +153,9 @@ function Publish-Target([string]$Rid, [string]$Category, [string]$DisplayName) {
             /p:SatelliteResourceLanguages=en `
             /p:DebugType=none `
             /p:DebugSymbols=false `
-            /p:IncludeSourceRevisionId=false
+            /p:IncludeSourceRevisionId=false `
+            /p:ContinuousIntegrationBuild=true `
+            "/p:PathMap=$ScriptDir=/src"
 
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $Rid" }
         Assert-CleanDirectory $publishOut
