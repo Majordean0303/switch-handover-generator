@@ -7,6 +7,7 @@ Changes for Switch Handover Generator are tracked independently from the other n
 Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt
 
 ### Changed
+- **New logo:** The window, menu entry, installer and README show the new logo.
 - **Terms:** EULA.txt has a new section 8 about parts made by others and Microsoft .NET. The app stays free, also for commercial use.
 - **Packages:** Every package contains EULA.txt and THIRD-PARTY-NOTICES.txt, and the Windows ZIP starts with the terms.
 - **Downloads:** `SwitchHandover.Desktop.exe` is no longer offered by itself, because it cannot carry the terms. Use the installer or the ZIP.
