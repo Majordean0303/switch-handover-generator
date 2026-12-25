@@ -26,6 +26,7 @@ Parse Cisco Catalyst switch configurations, wireless AP operational logs, and re
 > **What's New in v2.3.1** (25 December 2026)
 > - **First page of the PDF:** It now shows the site in figures (switches, connected ports, VLANs, critical findings and warnings) and lists the switches beside the contents.
 > - **Excel cover sheet:** The `Cover` sheet has the same order and the same figures.
+> - **Two crashes repaired:** Opening the list of selected sources, and saving or unlocking credential presets in the vault, no longer close the app.
 > - **Updates on Linux:** **Download & install update** now works on Linux too.
 > - **Port Capacity and Readiness:** Both cover every port, also when **All ports** is off.
 >

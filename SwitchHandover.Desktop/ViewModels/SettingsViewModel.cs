@@ -11,7 +11,7 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private int selectedThemeIndex;
     [ObservableProperty] private int selectedUiScaleIndex;
-    [ObservableProperty] private string detectedScalingSummary = "Windows Host DPI: 100%  •  Active Scale: 100% (Auto)";
+    [ObservableProperty] private string detectedScalingSummary = "System DPI: 100%  •  Active Scale: 100% (Auto)";
 
     [ObservableProperty] private string defaultLocationType = "Branch";
     [ObservableProperty] private bool defaultIncludeSfps = true;
@@ -52,7 +52,7 @@ public partial class SettingsViewModel : ObservableObject
                 _ => 0
             };
             var dpiPct = (int)Math.Round(_main.DetectedRenderScaling * 100);
-            DetectedScalingSummary = $"Windows Host DPI: {dpiPct}%  •  Active Scale: {_main.UiScaleText}";
+            DetectedScalingSummary = $"System DPI: {dpiPct}%  •  Active Scale: {_main.UiScaleText}";
             DefaultLocationType = _main.LocationType;
             DefaultIncludeSfps = _main.IncludeSfps;
             DefaultIncludeAllPorts = _main.IncludeAllPorts;

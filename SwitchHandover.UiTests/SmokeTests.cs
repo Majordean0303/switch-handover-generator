@@ -25,6 +25,47 @@ public static class TestAppBuilder
 public class SmokeTests
 {
     [AvaloniaFact]
+    public void Buttons_in_the_source_list_and_the_vault_list_reach_their_commands()
+    {
+        var window = new MainWindow { Width = 1500, Height = 1000 };
+        try
+        {
+            window.Show();
+            var model = (MainViewModel)window.DataContext!;
+            model.AddInputPaths([typeof(MainWindow).Assembly.Location]);
+            var pill = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("sourcePill"));
+            var flyout = (Flyout)pill.Flyout!;
+            flyout.ShowAt(pill);
+            Dispatcher.UIThread.RunJobs();
+            var remove = ((Control)flyout.Content!).GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Remove"));
+            Assert.Same(model.RemoveInputCommand, remove.Command);
+            flyout.Hide();
+
+            model.NavigateCommand.Execute("Live");
+            model.IsVaultUnlocked = true;
+            model.StoredCredentials.Add(new("Lab", "demo", "invented"));
+            model.HasStoredCredentials = true;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var buttons = window.GetVisualDescendants().OfType<Button>().ToArray();
+            Assert.Contains(buttons, b => Equals(b.Content, "Apply") && b.Command == model.ApplyCredentialToActiveCommand);
+            Assert.Contains(buttons, b => Equals(b.Content, "Delete") && b.Command == model.DeleteStoredCredentialCommand);
+        }
+        finally { window.Close(); }
+    }
+
+    // A cast to one of our own types inside a binding works here but closes the packed program, which cannot look the type up.
+    [Fact]
+    public void Bindings_never_cast_to_an_own_type()
+    {
+        foreach (var file in Directory.GetFiles(Desktop(), "*.axaml", SearchOption.AllDirectories))
+            Assert.False(System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(file), @"\{Binding[^}]*\(\w+:"), file);
+    }
+
+    private static string Desktop([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
+        Path.Combine(Path.GetDirectoryName(file)!, "..", "SwitchHandover.Desktop");
+
+    [AvaloniaFact]
     public void Window_loads_in_system_light_and_dark_themes_with_dark_default()
     {
         var window = new MainWindow();

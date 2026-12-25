@@ -336,7 +336,7 @@
                                   <TextBlock Classes="fieldError" Text="{Binding Detail}" IsVisible="{Binding !Exists}" />
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Remove" VerticalAlignment="Center" Margin="8,0,0,0" Cursor="Hand"
-                                        Command="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).RemoveInputCommand}"
+                                        Command="{Binding $parent[ListBox].DataContext.RemoveInputCommand}"
                                         CommandParameter="{Binding}" />
                               </Grid>
                             </DataTemplate>
@@ -991,10 +991,10 @@
                                 <DataTemplate x:DataType="svc:CredentialProfile">
                                   <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <Button Content="Apply" MinHeight="26" Height="26" Padding="8,0" FontSize="11"
-                                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ApplyCredentialToActiveCommand}"
+                                            Command="{Binding $parent[Window].DataContext.ApplyCredentialToActiveCommand}"
                                             CommandParameter="{Binding}" />
                                     <Button Content="Delete" MinHeight="26" Height="26" Padding="8,0" FontSize="11"
-                                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteStoredCredentialCommand}"
+                                            Command="{Binding $parent[Window].DataContext.DeleteStoredCredentialCommand}"
                                             CommandParameter="{Binding}" />
                                   </StackPanel>
                                 </DataTemplate>

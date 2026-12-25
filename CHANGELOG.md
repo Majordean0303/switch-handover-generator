@@ -15,6 +15,8 @@ Installing this update means you agree to the new terms: https://github.com/Lazy
 - **Long names:** A name that does not fit on the first page of the PDF ends with "…".
 
 ### Fixed
+- **Crash on Review:** Opening the list of selected sources no longer closes the app.
+- **Crash in the vault:** Saving a credential preset, or unlocking a vault that holds one, no longer closes the app. Presets saved before the crash are still there.
 - **Update button:** On Linux, Download & install update did nothing and gave no message.
 - **Port Capacity and Readiness:** Both now cover every port, also when the All ports option is off. Before, err-disabled ports without a neighbour were missing then.
 - **Captures without a hostname:** Such switches now appear in Port Capacity and in the device checks of Readiness, each one by itself.
