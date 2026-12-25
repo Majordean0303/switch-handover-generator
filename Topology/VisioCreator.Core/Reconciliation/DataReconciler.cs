@@ -24,7 +24,12 @@ public partial class DataReconciler
         if (string.IsNullOrWhiteSpace(hostname)) return string.Empty;
         var lower = hostname.Trim().ToLowerInvariant();
         if (lower.IndexOf('.') >= 0)
+        {
             lower = DomainSuffixRegex().Replace(lower, "");
+            // Match HostKey: any remaining domain is dropped, so sw1.example.co.uk equals SW1.
+            int dot = lower.IndexOf('.');
+            if (dot > 0 && !HostKey.KeepsDots(lower)) lower = lower[..dot];
+        }
         if (lower.IndexOf('-') >= 0)
             lower = lower.Replace('-', '_');
         return lower;
@@ -35,6 +40,14 @@ public partial class DataReconciler
         h.Equals("cisco", StringComparison.OrdinalIgnoreCase) ||
         h.Equals("switch", StringComparison.OrdinalIgnoreCase) ||
         h.Equals("router", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Uses the short "-octet" name unless another device already has it, then the full address.</summary>
+    private static string UniqueHost(string candidate, string? ip, Dictionary<string, Device> devices, Device? self)
+    {
+        if (!devices.TryGetValue(candidate, out var taken) || ReferenceEquals(taken, self)) return candidate;
+        var baseName = candidate[..candidate.LastIndexOf('-')];
+        return $"{baseName}-{(ip ?? "dup").Replace('.', '_')}";
+    }
 
     private static string DisambiguateHost(string hostname, string? ip)
     {
@@ -51,8 +64,8 @@ public partial class DataReconciler
         Reconcile(excelDevices, excelLinks, backups, CancellationToken.None);
 
     public ReconciledTopology Reconcile(
-        IEnumerable<Device> excelDevices, 
-        IEnumerable<Link> excelLinks, 
+        IEnumerable<Device> excelDevices,
+        IEnumerable<Link> excelLinks,
         IEnumerable<ParsedBackup> backups,
         CancellationToken token)
     {
@@ -85,8 +98,7 @@ public partial class DataReconciler
             token.ThrowIfCancellationRequested();
             if (string.IsNullOrEmpty(d.Site))
             {
-                if (d.Hostname.Contains("BLR", StringComparison.OrdinalIgnoreCase)) d.Site = "Bangalore";
-                else if (d.Hostname.Contains("NAGAUR", StringComparison.OrdinalIgnoreCase) || d.Hostname.Contains("NGR", StringComparison.OrdinalIgnoreCase)) d.Site = "Nagaur";
+                d.Site = SiteHints.GuessSite(d.Hostname);
             }
 
             var hostNorm = NormalizeCached(d.Hostname);
@@ -169,13 +181,19 @@ public partial class DataReconciler
         foreach (var backup in backupList)
         {
             token.ThrowIfCancellationRequested();
+            var source = string.IsNullOrEmpty(backup.SourceName) ? null : backup.SourceName;
+            var device = string.IsNullOrWhiteSpace(backup.Hostname) ? null : backup.Hostname.Trim();
             foreach (var err in backup.ParsingErrors)
             {
-                result.Errors.Add(new ValidationError { Category = "Backup Parsing", Message = err });
+                result.Errors.Add(new ValidationError { Category = "Backup Parsing", Message = err, Severity = IssueSeverity.Error, Source = source, Device = device });
             }
             foreach (var warn in backup.ParsingWarnings)
             {
-                result.Errors.Add(new ValidationError { Category = "Backup Warning", Message = warn });
+                result.Errors.Add(new ValidationError { Category = "Backup Warning", Message = warn, Severity = IssueSeverity.Warning, Source = source, Device = device });
+            }
+            foreach (var note in backup.ParsingNotes)
+            {
+                result.Errors.Add(new ValidationError { Category = device is null ? "Skipped File" : "Parsing Note", Message = note, Severity = IssueSeverity.Info, Source = source, Device = device });
             }
 
             if (string.IsNullOrWhiteSpace(backup.Hostname)) continue;
@@ -244,10 +262,21 @@ public partial class DataReconciler
                     !string.IsNullOrEmpty(backup.ManagementIp) &&
                     duplicateHostDev.IpAddress != backup.ManagementIp)
                 {
-                    // Disambiguate two distinct physical switches configured with the identical hostname
-                    RenameDevice(duplicateHostDev, DisambiguateHost(duplicateHostDev.Hostname, duplicateHostDev.IpAddress));
-
-                    backup.Hostname = DisambiguateHost(backup.Hostname, backup.ManagementIp);
+                    // Two distinct physical switches configured with the identical hostname: keep both, with names
+                    // that cannot collide, and tell the user which is which.
+                    var original = backup.Hostname;
+                    var firstName = UniqueHost(DisambiguateHost(duplicateHostDev.Hostname, duplicateHostDev.IpAddress), duplicateHostDev.IpAddress, finalDevices, duplicateHostDev);
+                    RenameDevice(duplicateHostDev, firstName);
+                    backup.Hostname = UniqueHost(DisambiguateHost(original, backup.ManagementIp), backup.ManagementIp, finalDevices, null);
+                    result.Errors.Add(new ValidationError
+                    {
+                        Category = "Duplicate hostname",
+                        Severity = IssueSeverity.Warning,
+                        Device = backup.Hostname,
+                        Source = string.IsNullOrEmpty(backup.SourceName) ? null : backup.SourceName,
+                        Message = $"Two devices are configured as '{original}' ({duplicateHostDev.IpAddress} and {backup.ManagementIp}). " +
+                                  $"They are shown as '{firstName}' and '{backup.Hostname}'. Rename one on the device to fix this."
+                    });
                 }
             }
 
@@ -261,7 +290,7 @@ public partial class DataReconciler
                     Hostname = string.IsNullOrEmpty(backup.Hostname) ? excelDevice.Hostname : backup.Hostname,
                     IpAddress = !string.IsNullOrEmpty(backup.ManagementIp) ? backup.ManagementIp : excelDevice.IpAddress,
                     Location = string.IsNullOrEmpty(excelDevice.Location) ? "" : excelDevice.Location,
-                    Site = !string.IsNullOrEmpty(excelDevice.Site) ? excelDevice.Site : (backup.Hostname.Contains("NAGAUR", StringComparison.OrdinalIgnoreCase) ? "Nagaur" : (backup.Hostname.Contains("BLR", StringComparison.OrdinalIgnoreCase) || backup.Hostname.Contains("Bangalore", StringComparison.OrdinalIgnoreCase) ? "Bangalore" : string.Empty)),
+                    Site = !string.IsNullOrEmpty(excelDevice.Site) ? excelDevice.Site : SiteHints.GuessSite(backup.Hostname),
                     StackId = string.IsNullOrEmpty(excelDevice.StackId) ? "" : excelDevice.StackId,
                     SerialNumber = string.IsNullOrEmpty(excelDevice.SerialNumber) ? backup.SerialNumber : excelDevice.SerialNumber,
                     SoftwareVersion = !string.IsNullOrEmpty(backup.SoftwareVersion) ? backup.SoftwareVersion : excelDevice.SoftwareVersion,
@@ -269,7 +298,7 @@ public partial class DataReconciler
                     DeviceType = excelDevice.DeviceType,
                     Vendor = excelDevice.Vendor,
                     Role = excelDevice.Role,
-                    IsAp = excelDevice.IsAp || excelDevice.IsApDevice || (backup.Hostname != null && Regex.IsMatch(backup.Hostname, @"(?i)RuckusAP|(?:^|[-_])(?:AP|WAP)(?:[-_\d]|$)|[-_](?:AP|WAP)\b|\b(?:AP|WAP)\d+")),
+                    IsAp = excelDevice.IsAp || excelDevice.IsApDevice || (backup.Hostname != null && Device.ApHostnameRegex().IsMatch(backup.Hostname)),
                     Interfaces = backup.Interfaces.Select(i => new Interface { Name = i.Name, Description = i.Description, Mode = i.Mode, Vlans = i.Vlans, IsShutdown = i.IsShutdown, Speed = i.Speed, Duplex = i.Duplex }).ToList(),
                     PortChannels = backup.PortChannels.Select(p => new PortChannel { Id = p.Id, Mode = p.Mode, MemberPorts = p.MemberPorts.ToList() }).ToList()
                 };
@@ -288,14 +317,12 @@ public partial class DataReconciler
                 // Orphan Backup (In Backup, not in Excel) — only flag when an Excel inventory was actually provided
                 if (hasExcelInventory)
                 {
-                    result.Errors.Add(new ValidationError { Category = "Missing in Excel", Message = $"Device '{backup.Hostname}' ({backup.ManagementIp}) found in Backup but not in Excel Inventory." });
+                    result.Errors.Add(new ValidationError { Category = "Missing in Excel", Message = $"Device '{backup.Hostname}' ({backup.ManagementIp}) found in Backup but not in Excel Inventory.", Severity = IssueSeverity.Info, Device = backup.Hostname, Source = string.IsNullOrEmpty(backup.SourceName) ? null : backup.SourceName });
                 }
-                
-                string site = backup.Hostname.Contains("NAGAUR", StringComparison.OrdinalIgnoreCase) || backup.Hostname.Contains("NGR", StringComparison.OrdinalIgnoreCase)
-                    ? "Nagaur"
-                    : (backup.Hostname.Contains("BLR", StringComparison.OrdinalIgnoreCase) || backup.Hostname.Contains("Bangalore", StringComparison.OrdinalIgnoreCase) ? "Bangalore" : string.Empty);
-                
-                bool isApDevice = (backup.Hostname != null && Regex.IsMatch(backup.Hostname, @"(?i)RuckusAP|(?:^|[-_])(?:AP|WAP)(?:[-_\d]|$)|[-_](?:AP|WAP)\b|\b(?:AP|WAP)\d+")) ||
+
+                string site = SiteHints.GuessSite(backup.Hostname);
+
+                bool isApDevice = (backup.Hostname != null && Device.ApHostnameRegex().IsMatch(backup.Hostname)) ||
                                   backup.Model?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true ||
                                   backup.Model?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true ||
                                   backup.Model?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true ||
@@ -329,9 +356,9 @@ public partial class DataReconciler
             {
                 if (hasBackups && excelDevice.Role != "Printer" && !excelDevice.IsAp)
                 {
-                    result.Errors.Add(new ValidationError { Category = "Missing in Backup", Message = $"Device '{excelDevice.Hostname}' ({excelDevice.IpAddress}) found in Excel but has no Backup." });
+                    result.Errors.Add(new ValidationError { Category = "Missing in Backup", Message = $"Device '{excelDevice.Hostname}' ({excelDevice.IpAddress}) found in Excel but has no Backup.", Severity = IssueSeverity.Info, Device = excelDevice.Hostname });
                 }
-                
+
                 RegisterDevice(excelDevice);
             }
         }
@@ -368,7 +395,7 @@ public partial class DataReconciler
             token.ThrowIfCancellationRequested();
             var srcNorm = NormalizeCached(el.Source);
             var srcDev = !string.IsNullOrEmpty(srcNorm) && devicesByExactNorm.TryGetValue(srcNorm, out var srcList) && srcList.Count > 0 ? srcList[0] : null;
-            
+
             var dstNorm = NormalizeCached(el.Destination);
             var dstDev = !string.IsNullOrEmpty(dstNorm) && devicesByExactNorm.TryGetValue(dstNorm, out var dstList) && dstList.Count > 0 ? dstList[0] : null;
 
@@ -417,7 +444,7 @@ public partial class DataReconciler
             devicesByExactNorm.TryGetValue(dstNorm, out var exact);
             if (dstDev != null && exact is { Count: > 0 } && !exact.Contains(dstDev))
             {
-                errors.Add(new ValidationError { Category = "Neighbor identity conflict",
+                errors.Add(new ValidationError { Category = "Neighbor identity conflict", Device = sourceDevice.Hostname,
                     Message = $"{sourceDevice.Hostname} {n.LocalPort} reports {n.RemoteHostname} at {n.RemoteIp}, which belongs to {dstDev.Hostname}. Review this connection." });
                 continue;
             }
@@ -440,7 +467,7 @@ public partial class DataReconciler
                     if (withPort.Count == 1) candidates = withPort;
                     else
                     {
-                        errors.Add(new ValidationError { Category = "Ambiguous neighbor",
+                        errors.Add(new ValidationError { Category = "Ambiguous neighbor", Device = sourceDevice.Hostname,
                             Message = $"{sourceDevice.Hostname} {n.LocalPort} reports {n.RemoteHostname} ({n.RemoteIp}). Possible devices: {string.Join(", ", candidates.Select(d => d.Hostname))}." });
                         continue;
                     }
@@ -448,7 +475,7 @@ public partial class DataReconciler
                 dstDev = candidates.FirstOrDefault();
                 if (dstDev != null && !string.IsNullOrEmpty(n.RemoteIp) &&
                     !string.IsNullOrEmpty(dstDev.IpAddress) && n.RemoteIp != dstDev.IpAddress)
-                    errors.Add(new ValidationError { Category = "Neighbor address mismatch",
+                    errors.Add(new ValidationError { Category = "Neighbor address mismatch", Device = sourceDevice.Hostname, Severity = IssueSeverity.Info,
                         Message = $"{sourceDevice.Hostname} {n.LocalPort} reports {n.RemoteHostname} at {n.RemoteIp}. Matched {dstDev.Hostname} by name with management IP {dstDev.IpAddress}." });
             }
 
@@ -466,11 +493,11 @@ public partial class DataReconciler
                             n.Capabilities?.Contains("Access-Point", StringComparison.OrdinalIgnoreCase) == true ||
                             n.Capabilities?.Contains("Trans-Bridge", StringComparison.OrdinalIgnoreCase) == true ||
                             n.Capabilities?.Contains("WLAN", StringComparison.OrdinalIgnoreCase) == true ||
-                            Regex.IsMatch(cleanName, @"(?i)RuckusAP|(?:^|[-_])(?:AP|WAP)(?:[-_\d]|$)|[-_](?:AP|WAP)\b|\b(?:AP|WAP)\d+");
+                            Device.ApHostnameRegex().IsMatch(cleanName);
 
-                dstDev = new Device 
-                { 
-                    Hostname = cleanName.Trim(), 
+                dstDev = new Device
+                {
+                    Hostname = cleanName.Trim(),
                     Role = isAp ? "AP" : "Unknown",
                     Tier = isAp ? 4 : 0,
                     IsAp = isAp,
@@ -487,7 +514,7 @@ public partial class DataReconciler
             {
                 if (string.IsNullOrEmpty(dstDev.CdpPlatform) && !string.IsNullOrEmpty(n.Platform))
                     dstDev.CdpPlatform = n.Platform;
-                    
+
                 if (string.IsNullOrEmpty(dstDev.CdpCapability) && !string.IsNullOrEmpty(n.Capabilities))
                     dstDev.CdpCapability = n.Capabilities;
 
@@ -503,7 +530,7 @@ public partial class DataReconciler
                             n.Capabilities?.Contains("Access-Point", StringComparison.OrdinalIgnoreCase) == true ||
                             n.Capabilities?.Contains("Trans-Bridge", StringComparison.OrdinalIgnoreCase) == true ||
                             n.Capabilities?.Contains("WLAN", StringComparison.OrdinalIgnoreCase) == true ||
-                            Regex.IsMatch(dstDev.Hostname, @"(?i)RuckusAP|(?:^|[-_])(?:AP|WAP)(?:[-_\d]|$)|[-_](?:AP|WAP)\b|\b(?:AP|WAP)\d+");
+                            Device.ApHostnameRegex().IsMatch(dstDev.Hostname);
 
                 if (isAp && (dstDev.Role is "Unknown" or "Access" || !dstDev.IsAp))
                 {
@@ -586,10 +613,12 @@ public partial class DataReconciler
         if (string.IsNullOrWhiteSpace(excelValue) || string.IsNullOrWhiteSpace(backupValue)) return;
         if (!string.Equals(excelValue.Trim(), backupValue.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            errors.Add(new ValidationError 
-            { 
-                Category = "Excel/Backup Mismatch", 
-                Message = $"[{deviceName}] {fieldName} mismatch: Excel='{excelValue}', Backup='{backupValue}'. Using {winner}." 
+            errors.Add(new ValidationError
+            {
+                Category = "Excel/Backup Mismatch",
+                Device = deviceName,
+                Severity = IssueSeverity.Info,
+                Message = $"[{deviceName}] {fieldName} mismatch: Excel='{excelValue}', Backup='{backupValue}'. Using {winner}."
             });
         }
     }

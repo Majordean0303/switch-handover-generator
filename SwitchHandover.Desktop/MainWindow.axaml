@@ -628,13 +628,14 @@
               <TabItem.Header>
                 <StackPanel Orientation="Horizontal"><TextBlock Text="Topology" /></StackPanel>
               </TabItem.Header>
-              <Grid RowDefinitions="Auto,*">
+              <Grid RowDefinitions="Auto,*,Auto">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                   <TextBlock VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                             Text="Drag devices to tidy the layout. The Draw.io file and the Report ZIP use the layout shown here. Orange links are fiber." />
+                             Text="Drag a device to move it, drag the background to look around, and turn the mouse wheel to zoom. Click a device or cable to highlight it. The Draw.io file and the Report ZIP use the layout shown here." />
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" IsEnabled="{Binding HasAnalysis}">
                     <TextBlock Text="Zoom" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <Slider Minimum="30" Maximum="140" Width="150" Value="{Binding DiagramScale}" VerticalAlignment="Center" />
+                    <Slider Minimum="4" Maximum="140" Width="150" Value="{Binding DiagramScale}" VerticalAlignment="Center" />
+                    <Button x:Name="FitTopologyButton" Content="Fit" Click="FitTopology" Cursor="Hand" ToolTip.Tip="Show the whole diagram" />
                     <Button Content="Reset layout" Command="{Binding ResetLayoutCommand}" Cursor="Hand"
                             ToolTip.Tip="Discard manual moves and lay the diagram out again" />
                   </StackPanel>
@@ -642,9 +643,31 @@
                 <Border Grid.Row="1" CornerRadius="8" ClipToBounds="True" BorderThickness="1"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
                   <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                    <vm:TopologyCanvas x:Name="TopologyPreview" Diagram="{Binding Diagram}" Graph="{Binding Graph}" Scale="{Binding DiagramScale}" />
+                    <vm:TopologyCanvas x:Name="TopologyPreview" Diagram="{Binding Diagram}" Graph="{Binding Graph}" Scale="{Binding DiagramScale, Mode=TwoWay}" />
                   </ScrollViewer>
                 </Border>
+                <WrapPanel Grid.Row="2" Margin="0,8,0,0" IsVisible="{Binding HasAnalysis}">
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+                    <Line StartPoint="0,0" EndPoint="22,0" Stroke="#E5A93C" StrokeThickness="2.5" VerticalAlignment="Center" />
+                    <TextBlock Text="Fiber" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+                    <Line StartPoint="0,0" EndPoint="22,0" Stroke="#5C768D" StrokeThickness="2.5" VerticalAlignment="Center" />
+                    <TextBlock Text="Copper" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+                    <Line StartPoint="0,0" EndPoint="22,0" Stroke="#8B5CF6" StrokeThickness="2.5" VerticalAlignment="Center" />
+                    <TextBlock Text="Port-channel" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+                    <Line StartPoint="0,0" EndPoint="22,0" Stroke="#10B981" StrokeThickness="2.5" StrokeDashArray="2,1.5" VerticalAlignment="Center" />
+                    <TextBlock Text="Access point" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+                    <Line StartPoint="0,0" EndPoint="22,0" Stroke="#F59E0B" StrokeThickness="2.5" StrokeDashArray="2,1.5" VerticalAlignment="Center" />
+                    <TextBlock Text="IP phone" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                  </StackPanel>
+                </WrapPanel>
               </Grid>
             </TabItem>
 

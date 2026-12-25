@@ -338,16 +338,19 @@ public static class LabelFormatter
         string site,
         string version)
     {
-        string result = templateLine;
-        result = Regex.Replace(result, @"\{hostname\}", hostname, RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{mgmt_ip\}", ip, RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{ip\}", ip, RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{model\}", model, RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{role\}", role, RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{serial\}", serial, RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{location\}", location, RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{site\}", site, RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{version\}", version, RegexOptions.IgnoreCase);
-        return result;
+        // One pass with a lookup: values are inserted as plain text, so a "$" in a hostname or model is kept
+        // and a value that itself contains "{ip}" is not expanded a second time.
+        return Regex.Replace(templateLine, @"\{(hostname|mgmt_ip|ip|model|role|serial|location|site|version)\}", m =>
+            m.Groups[1].Value.ToLowerInvariant() switch
+            {
+                "hostname" => hostname,
+                "mgmt_ip" or "ip" => ip,
+                "model" => model,
+                "role" => role,
+                "serial" => serial,
+                "location" => location,
+                "site" => site,
+                _ => version
+            } ?? string.Empty, RegexOptions.IgnoreCase);
     }
 }

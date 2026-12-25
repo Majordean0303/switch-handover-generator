@@ -281,6 +281,9 @@ public class SmokeTests
             foreach (var (tab, name) in new[] { (MainViewModel.ReadinessTabIndex, "readiness"), (MainViewModel.TopologyTabIndex, "topology"), (MainViewModel.SourcesTabIndex, "sources") })
             {
                 model.SelectedTabIndex = tab;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                if (tab == MainViewModel.TopologyTabIndex) window.FindControl<TopologyCanvas>("TopologyPreview")!.Fit();
                 await SaveFrame($"workspace-{name}-dark.png");
             }
             model.SelectedTabIndex = 0;

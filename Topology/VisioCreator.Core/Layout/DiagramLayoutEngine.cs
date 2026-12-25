@@ -350,7 +350,9 @@ public static partial class DiagramLayoutEngine
             double baseW = IsLeaf(n.Role) ? o.LeafW : o.NodeW;
             double baseH = IsLeaf(n.Role) ? o.LeafH : o.NodeH;
             double need = Math.Max(topCount.GetValueOrDefault(n.Id), botCount.GetValueOrDefault(n.Id)) * o.SlotPitch + 2 * o.SlotMargin;
-            n.W = Math.Max(baseW, need);
+            // Cards carry the hostname, so a long name widens its card.
+            double textNeed = n.Id.Length * 0.095 + 0.6;
+            n.W = Math.Max(baseW, Math.Max(need, textNeed));
             n.H = baseH;
             n.Parent = null;
         }

@@ -197,10 +197,13 @@ public static partial class PortKey
         return n;
     }
 
-    public static bool IsPhysical(string? port) => Regex.IsMatch(Normalize(port),
-        @"^(?:GigabitEthernet|TenGigabitEthernet|TwentyFiveGigE|TwoGigabitEthernet|FortyGigabitEthernet|HundredGigE|FastEthernet|Ethernet)\d+(?:/\d+)*$", RegexOptions.IgnoreCase);
-
     public static string Of(string? port) => Normalize(port);
+
+    /// <summary>True for a physical Ethernet interface (not a Port-channel, VLAN, loopback or phone port).</summary>
+    public static bool IsPhysical(string? port) => PhysicalPortRegex().IsMatch(Normalize(port));
+
+    [GeneratedRegex(@"^(?:GigabitEthernet|TenGigabitEthernet|TwentyFiveGigE|TwoGigabitEthernet|FortyGigabitEthernet|HundredGigE|FastEthernet|Ethernet)\d+(?:/\d+)*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PhysicalPortRegex();
 
     /// <summary>
     /// Checks if two already-normalized port strings refer to the same interface.

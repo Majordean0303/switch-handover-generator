@@ -361,6 +361,7 @@ public partial class MainWindow : Window
     }
 
     async void Bundle(object? s, RoutedEventArgs e) => await Export("zip", "Handover_Reports.zip");
+    void FitTopology(object? s, RoutedEventArgs e) => TopologyPreview.Fit();
     async void DrawIo(object? s, RoutedEventArgs e) => await Export("drawio", "Handover_Topology.drawio");
     async void CapturesZip(object? s, RoutedEventArgs e) => await Export("captures", "Switch_Backups.zip", "zip");
 }

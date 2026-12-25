@@ -4,15 +4,26 @@
 
 ## Sync source
 
-Network Health Reporter `NetHealth.Core/Topology`, synced 2026-12-11. The original subset came from the Visio Creator topology engine, which Reporter also tracks.
+Visio Creator 1.1.0 (`VisioCreator.Core`, `VisioCreator.Export`), selected parts taken over 2026-12-25; before that Network Health Reporter `NetHealth.Core/Topology`, synced 2026-12-11. The original subset came from the Visio Creator topology engine, which Reporter also tracks.
 
-Adopted from Reporter in this sync:
+Adopted from Visio Creator on 2026-12-25:
+
+- `GraphEngine`: indexed name lookup and duplicate check, warnings for omitted chassis MACs, wires share a port-channel only with matching evidence at both ends. Input links are still copied, members are still oriented, and wireless controllers are excluded from the access-point link type.
+- `DataReconciler`: devices with the same hostname get distinct names and a note, multi-part domains match, sites come only from whole hostname codes (`SiteHints`). `HostKey` keeps the dots of factory access-point names.
+- `ConfigParser`: UTF-16 without a byte order mark, terminal leftovers (`TerminalTextSanitizer`), port names of other makers, CDP serial suffixes, tab-indented configurations, no address from `ip address dhcp`, no device from a file name alone.
+- `DiagramLayoutEngine`: cards widen for long hostnames. `LabelFormatter`: values are inserted as plain text.
+- Draw.io: text is cleaned for XML, and the fiber and copper colours follow Visio Creator.
+- `SwitchHandover.Desktop/TopologyCanvas.cs`: a small viewer with the look of the Visio Creator canvas.
+
+Not adopted: the canvas editor, inventory import, discovery, projects, validation, `ExportReport`, rerouting on every Draw.io export (this app promises the layout shown on screen), and the broad access-point guess from `Trans-Bridge` or the hostname alone.
+
+Adopted from Reporter on 2026-12-11:
 
 - `GraphEngine`: chassis-MAC neighbours never become nodes or links; hostname identity uses `HostKey` only, so `SW-01` and `SW_01` stay distinct; pair keys keep both identities; phone observations from either direction keep distinct switch ports; logical-link members are oriented before port assignment; link records are copied instead of mutated.
-- `DiagramLayoutEngine`: `DiagramOptions` is a record stored on the layout as `RoutingOptions`, so `Reroute` reuses the build options; `ShowPortChannels` / `ShowPortLabels` with `CreateExportSnapshot`; snapshots copy `SourceWire`; node width follows Reporter (no text-length widening); straight-segment tolerance follows Reporter.
+- `DiagramLayoutEngine`: `DiagramOptions` is a record stored on the layout as `RoutingOptions`, so `Reroute` reuses the build options; `ShowPortChannels` / `ShowPortLabels` with `CreateExportSnapshot`; snapshots copy `SourceWire`; straight-segment tolerance follows Reporter.
 - `HostKey.IsChassisMac`, trimmed host keys; `PortKey.IsPhysical`; `Device.ApCount` / `IsWlcDevice` and Reporter's stricter `IsApDevice` (no Trans-Bridge-only or hostname-only AP guess); WLC/IP Phone/Server stencils; `LinkMediaHelper` role aliases; FortiGate platform rule and the AP guard in `RuleEngine`.
 - `ConfigParser`: hostname lines with colons are not prompts, LLDP `System Description` on the following line, client endpoints are dropped before remote-port validation.
-- Export: Reporter's OpenXML Visio writer and stencil manager. The Draw.io writer uses Reporter's export preparation: it keeps the routes held by the canvas, collapses port-channel members by `BundleIndex`, reroutes only when a bundle collapsed, and uses Reporter's connector and port-pill colours.
+- Export: Reporter's OpenXML Visio writer and stencil manager. The Draw.io writer uses Reporter's export preparation: it keeps the routes held by the canvas, collapses port-channel members by `BundleIndex`, reroutes only when a bundle collapsed, and uses Reporter's port-pill colours.
 
 Kept from this repository on purpose:
 
@@ -24,7 +35,7 @@ Kept from this repository on purpose:
 
 ## Handover adapter
 
-The handover adapter groups stack inventory rows into devices, attaches parsed port-channel members, reconciles only unambiguous observed IPs, and adds links only from captured neighbor evidence. Blank/unknown values never become invented management addresses or switch links. Conflicting addresses stay unresolved with notes. Unknown neighbor devices remain external, with an IP only when unambiguously observed. Reciprocal observations deduplicate; physical parallel members remain visible on the canvas and collapse into one bundle connector in Draw.io.
+The handover adapter groups stack inventory rows into devices, attaches parsed port-channel members, reconciles only unambiguous observed IPs, and adds links only from captured neighbor evidence. Blank/unknown values never become invented management addresses or switch links. Conflicting addresses stay unresolved with notes. Unknown neighbor devices remain external, with an IP only when unambiguously observed. Reciprocal observations deduplicate; port-channel members collapse into one cable on the canvas and in Draw.io; other parallel links stay separate.
 
 The adapter generates a single `DiagramLayout`. The native preview edits that layout; Draw.io and VSDX exports use an independent snapshot of it. Excel/CSV report models and sheet meanings are retained separately.
 

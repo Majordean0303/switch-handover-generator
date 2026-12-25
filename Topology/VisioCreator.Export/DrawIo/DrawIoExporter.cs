@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using VisioCreator.Core.Graph;
 using VisioCreator.Core.Layout;
 using VisioCreator.Core.Models;
+using VisioCreator.Core.Parsing;
 using VisioCreator.Export.Configuration;
 using VisioCreator.Export.Stencils;
 
@@ -405,15 +406,15 @@ public class DrawIoExporter
         return distinct.Length > 1 ? $"{distinct.Length} ports" : distinct.FirstOrDefault() ?? "";
     }
 
-    // Connector and port-pill colours match Network Health Reporter's Visio writer.
+    // Cable colours follow Visio Creator 1.1.0; port-pill colours are the same as on the canvas.
     private static (string Color, double Width, bool Dashed) GetConnectorStyle(string? kind, bool isFiber, bool isPortChannel)
     {
         if (isPortChannel) return ("#8B5CF6", 2.4, false);
-        if (isFiber) return ("#D4A800", 1.8, false);
+        if (isFiber) return ("#D97706", 1.8, false);
         if (kind is "AP" or "Campus AP") return ("#10B981", 1.5, true);
         if (kind is "Phone" or "IP Phone" or "IP Phones") return ("#F59E0B", 1.5, true);
         if (kind is "Printer") return ("#64748B", 1.5, true);
-        return ("#1A1A1A", 1.5, false);
+        return ("#334155", 1.5, false);
     }
 
     private static (string Bg, string Border, string Fg) GetPillStyle(string? kind, bool isFiber, bool isPortChannel)
@@ -589,5 +590,5 @@ public class DrawIoExporter
 
     private static string Inv(double val) => val.ToString("F2", CultureInfo.InvariantCulture);
 
-    private static string Escape(string text) => SecurityElement.Escape(text) ?? "";
+    private static string Escape(string text) => SecurityElement.Escape(TerminalTextSanitizer.SanitizeXml(text)) ?? "";
 }

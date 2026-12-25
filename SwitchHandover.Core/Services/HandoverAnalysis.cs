@@ -195,7 +195,7 @@ public sealed record HandoverAnalysis(
                 try
                 {
                     item.LastWrite = File.GetLastWriteTimeUtc(file);
-                    ParseOne(File.ReadAllText(file), Path.GetFileName(file), item, options, log, token);
+                    ParseOne(ReadCapture(file), Path.GetFileName(file), item, options, log, token);
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
@@ -287,6 +287,18 @@ public sealed record HandoverAnalysis(
             return Build(switches, ports, sfps, allPorts, backups, notes, vlans, portChannels, token) with { Sources = ordered };
         }
         finally { if (Directory.Exists(temporary)) Directory.Delete(temporary, true); }
+    }
+
+    /// <summary>
+    /// Reads a capture as text: UTF-16 without a byte order mark (PowerShell output) is recognised, and
+    /// terminal leftovers (backspaces, bells, colour codes) are resolved before any parser sees them.
+    /// </summary>
+    static string ReadCapture(string file)
+    {
+        var bytes = File.ReadAllBytes(file);
+        var utf16 = ConfigParser.DetectUtf16WithoutBom(bytes.AsSpan(0, Math.Min(bytes.Length, 4096)));
+        using var reader = new StreamReader(new MemoryStream(bytes), utf16 ?? System.Text.Encoding.UTF8);
+        return TerminalTextSanitizer.CleanTerminalArtifacts(reader.ReadToEnd());
     }
 
     static void ParseOne(string text, string fileName, FileParseOutput item, AnalysisOptions options, Action<string>? log, CancellationToken token)
@@ -418,7 +430,8 @@ public sealed record HandoverAnalysis(
             wires = reconciled.Links;
             foreach (var err in reconciled.Errors)
             {
-                if (!string.IsNullOrWhiteSpace(err.Message))
+                // The file list already says why a file was skipped.
+                if (!string.IsNullOrWhiteSpace(err.Message) && err.Category != "Skipped File")
                     notes.Add(err.Message);
             }
         }

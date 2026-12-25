@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace VisioCreator.Core.Models;
 
@@ -21,8 +22,11 @@ public class PortChannel
     public List<string> MemberPorts { get; set; } = new();
 }
 
-public record Device
+public partial record Device
 {
+    [GeneratedRegex(@"(?i)RuckusAP|(?:^|[-_])(?:AP|WAP)(?:[-_\d]|$)|[-_](?:AP|WAP)\b|\b(?:AP|WAP)\d+")]
+    internal static partial Regex ApHostnameRegex();
+
     public List<string> Evidence { get; set; } = [];
     public void RecordEvidence(string source)
     {
@@ -77,7 +81,7 @@ public record Device
 
     public bool IsApDevice =>
         IsAp ||
-        Role == "AP" ||
+        Role is "AP" or "Campus AP" or "Access Point" ||
         StencilKey == "ap" ||
         (CdpCapability?.Contains("WLAN Access Point", StringComparison.OrdinalIgnoreCase) == true) ||
         (CdpCapability?.Contains("WLAN", StringComparison.OrdinalIgnoreCase) == true && CdpCapability?.Contains("Trans-Bridge", StringComparison.OrdinalIgnoreCase) == true) ||
@@ -85,7 +89,11 @@ public record Device
         (Model?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true) ||
         (Model?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true) ||
         (CdpPlatform?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpPlatform?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true);
+        (CdpPlatform?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true) ||
+        (Model?.Contains("Catalyst Wireless", StringComparison.OrdinalIgnoreCase) == true) ||
+        (Model?.Contains("Aironet", StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("Aironet", StringComparison.OrdinalIgnoreCase) == true) ||
+        (CdpPlatform?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true);
 }
 
 public enum LinkType
@@ -133,11 +141,27 @@ public class LogicalLink
         : $"{Destination}-{Source}";
 }
 
+public enum IssueSeverity
+{
+    Info,
+    Warning,
+    Error
+}
+
 public class ValidationError
 {
     public string Category { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public int? Row { get; set; }
+
+    /// <summary>How serious the issue is. Errors mean data was lost; warnings mean data may be wrong; info is a note.</summary>
+    public IssueSeverity Severity { get; set; } = IssueSeverity.Warning;
+
+    /// <summary>The input file the issue came from, when known (file name only).</summary>
+    public string? Source { get; set; }
+
+    /// <summary>The device the issue concerns, when known.</summary>
+    public string? Device { get; set; }
 }
 
 public enum LabelPlacementMode

@@ -688,7 +688,7 @@ public partial class MainViewModel : UiOperation
 
     void AddLog(string message) => Logs += (RedactSecretsInLogs ? SecretRedactor.Redact(message) : message) + Environment.NewLine;
 
-    void SetAnalysis(HandoverAnalysis result)
+    internal void SetAnalysis(HandoverAnalysis result)
     {
         Analysis = result;
         Diagram = result.Layout;
@@ -1006,7 +1006,11 @@ public partial class MainViewModel : UiOperation
         {
             Diagram = DiagramLayoutEngine.Build(
                 a.Layout.Nodes.Values.Select(n => new DiagramNode(n.Id, n.Role, n.Location)),
-                a.Layout.Links.Select(l => new DiagramLink(l.Id, l.A, l.B, l.APort, l.BPort, l.Kind, l.PortChannelId, l.IsFiber, l.MediaType)));
+                a.Layout.Links.Select(l => new DiagramLink(l.Id, l.A, l.B, l.APort, l.BPort, l.Kind, l.PortChannelId, l.IsFiber, l.MediaType)
+                {
+                    BundleIndex = l.BundleIndex, SourceWire = l.SourceWire,
+                    AChannelLabel = l.AChannelLabel, BChannelLabel = l.BChannelLabel
+                }));
             Analysis = a with { Layout = Diagram };
         }
     }

@@ -8,8 +8,13 @@ namespace VisioCreator.Core.Models;
 /// Helper to classify network links as Fiber (SFP / optical based) or Copper based on
 /// media descriptions, transceivers, device roles, and interface port nomenclature.
 /// </summary>
-public static class LinkMediaHelper
+public static partial class LinkMediaHelper
 {
+    [GeneratedRegex(@"GigabitEthernet\d+/([1-9]\d*)/\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FiberUplinkPortRegex();
+
+    [GeneratedRegex(@"GigabitEthernet\d+/0/\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CopperAccessPortRegex();
     private static readonly string[] CopperKeywords =
     {
         "copper", "basetx", "base-tx", "base-t", "cat6", "cat5", "cat5e", "cat6a",
@@ -120,8 +125,7 @@ public static class LinkMediaHelper
 
         // Modular uplink slots (e.g. Gi1/1/1, Gi2/1/1, Gig 1/1/1) on fixed access switches
         // Port numbers: <switch>/<module>/<port> where module >= 1
-        var match = Regex.Match(norm, @"GigabitEthernet\d+/([1-9]\d*)/\d+", RegexOptions.IgnoreCase);
-        if (match.Success)
+        if (FiberUplinkPortRegex().IsMatch(norm))
         {
             return true;
         }
@@ -138,8 +142,7 @@ public static class LinkMediaHelper
             return true;
 
         // Standard fixed access ports: GigabitEthernet<switch>/0/<port>
-        var match = Regex.Match(norm, @"GigabitEthernet\d+/0/\d+", RegexOptions.IgnoreCase);
-        if (match.Success)
+        if (CopperAccessPortRegex().IsMatch(norm))
             return true;
 
         return false;
