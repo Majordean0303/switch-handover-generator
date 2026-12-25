@@ -4,7 +4,7 @@
 
 Parse Cisco Catalyst switch configurations, wireless AP operational logs, and read-only live SSH discovery sessions into client-ready handover deliverables. Reconcile multi-tier campus topologies, inspect unified port/VLAN/optic tables, and export presentation-grade Excel workbooks, CSVs, and interactive Draw.io (`.drawio`) diagrams.
 
-[![Version](https://img.shields.io/badge/version-2.2.1-0078D4.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.2.2-0078D4.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-555555.svg)](#download)
 [![Runtime](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/license-Freeware%20EULA-brightgreen.svg)](EULA.txt)
@@ -18,12 +18,17 @@ Parse Cisco Catalyst switch configurations, wireless AP operational logs, and re
 
 ![Handover Workspace in Dark mode with site inputs, the workspace tabs, the Devices table for five synthetic switches, and the export bar](assets/screenshots/workspace-dark.png)
 
-*Handover Workspace in v2.2.1 with five synthetic Catalyst captures (invented data). The top card holds site details and capture sources, the tabs show the parsed tables, and the bottom bar exports the deliverables.*
+*Handover Workspace in v2.2.2 with five synthetic Catalyst captures (invented data). The top card holds site details and capture sources, the tabs show the parsed tables, and the bottom bar exports the deliverables.*
 
 <a id="changelog"></a>
 
 > [!NOTE]
-> **What's New in v2.2.1** (25 December 2026)
+> **What's New in v2.2.2** (25 December 2026)
+> - **Linux window:** The title bar is part of the app, with its own minimize, maximize and close buttons.
+> - **Linux icon:** The app's icon appears in the dock and menu right after installing.
+> - **Command Reference:** The command boxes fit their text.
+>
+> **New in v2.2.1**
 > - **New logo** in the window, menu entry and installer.
 > - **New terms:** [EULA.txt](EULA.txt) has a section about parts made by others and Microsoft .NET. The app stays free, also for commercial use.
 > - **Downloads:** Every package contains the terms. The program is no longer offered as a separate `.exe`; use the installer or the ZIP.
@@ -62,7 +67,7 @@ Choose the package for your operating system. All packages are self-contained an
 
 | Platform | Architecture | Package | How to Start |
 | :--- | :--- | :--- | :--- |
-| **Windows** | x64 (Installer) | `SwitchHandoverGenerator_Setup_v2.2.1.exe` | Run the per-user setup wizard (no admin rights required); launches from the Start menu, or from a desktop shortcut if you tick that option. |
+| **Windows** | x64 (Installer) | `SwitchHandoverGenerator_Setup_v2.2.2.exe` | Run the per-user setup wizard (no admin rights required); launches from the Start menu, or from a desktop shortcut if you tick that option. |
 | **Windows** | x64 (Portable ZIP) | `SwitchHandoverGenerator-win-x64.zip` | Extract the archive and run `SwitchHandover.Desktop.exe`. |
 | **Linux** | x64 | `SwitchHandoverGenerator-linux-x64.tar.gz` | Extract and run `./install.sh`, or run `./SwitchHandover.Desktop` without installing. |
 | **Linux** | ARM64 | `SwitchHandoverGenerator-linux-arm64.tar.gz` | Same steps as x64. Built, but not yet started on a real ARM64 machine. |
@@ -98,8 +103,8 @@ There is no macOS download.
 
 > [!TIP]
 > - **Non-admin Windows install:** The setup wizard installs into `%LOCALAPPDATA%\Programs\SwitchHandoverGenerator` without a UAC prompt.
-> - **Unsigned Windows files:** The Windows files of this version are not code-signed, so Windows shows an "unknown publisher" or SmartScreen notice. Before you run the installer, compare `Get-FileHash .\SwitchHandoverGenerator_Setup_v2.2.1.exe -Algorithm SHA256` with the `sha256` value in the release's `update_manifest.json`. The `packages` list in that file holds the hashes of the ZIP and the Linux packages.
-> - **Silent install:** `SwitchHandoverGenerator_Setup_v2.2.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` installs without prompts for scripted roll-outs.
+> - **Unsigned Windows files:** The Windows files of this version are not code-signed, so Windows shows an "unknown publisher" or SmartScreen notice. Before you run the installer, compare `Get-FileHash .\SwitchHandoverGenerator_Setup_v2.2.2.exe -Algorithm SHA256` with the `sha256` value in the release's `update_manifest.json`. The `packages` list in that file holds the hashes of the ZIP and the Linux packages.
+> - **Silent install:** `SwitchHandoverGenerator_Setup_v2.2.2.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` installs without prompts for scripted roll-outs.
 
 <a id="settings-and-display"></a>
 
@@ -115,7 +120,7 @@ Open **Settings** at the bottom of the sidebar to choose **System Default**, **D
 | Handover Workspace | ![Handover Workspace with the Devices table, Dark](assets/screenshots/workspace-dark.png) | ![Handover Workspace with the Devices table, Light](assets/screenshots/workspace-light.png) |
 | Live SSH & Vault | ![Live SSH page with seed targets and capture options beside the new-vault form, Dark](assets/screenshots/live-ssh-dark.png) | ![Live SSH page with seed targets and capture options beside the new-vault form, Light](assets/screenshots/live-ssh-light.png) |
 | Settings | ![Settings with theme, display scaling and handover defaults, Dark](assets/screenshots/settings-dark.png) | ![Settings with theme, display scaling and handover defaults, Light](assets/screenshots/settings-light.png) |
-| About & System | ![About and System showing version 2.2.1 and developer details, Dark](assets/screenshots/about-dark.png) | ![About and System showing version 2.2.1 and developer details, Light](assets/screenshots/about-light.png) |
+| About & System | ![About and System showing version 2.2.2 and developer details, Dark](assets/screenshots/about-dark.png) | ![About and System showing version 2.2.2 and developer details, Light](assets/screenshots/about-light.png) |
 | Readiness tab | ![Readiness tab listing warnings before information findings, each with a recommendation, Dark](assets/screenshots/workspace-readiness-dark.png) | |
 | Topology tab | ![Topology preview with a core switch linked to four access switches, part of the diagram in view, Dark](assets/screenshots/workspace-topology-dark.png) | |
 

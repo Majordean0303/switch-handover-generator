@@ -14,6 +14,12 @@ main() {
     rm -f "$desktop_file"
     # 256x256 held the icon up to 2.2.1
     rm -f "$icon_theme_dir/512x512/apps/$APP_ID.png" "$icon_theme_dir/256x256/apps/$APP_ID.png"
+    if [ -d "$icon_theme_dir" ]; then
+        touch "$icon_theme_dir"
+        if [ -f "$icon_theme_dir/icon-theme.cache" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -q -f -t "$icon_theme_dir" >/dev/null 2>&1 || true
+        fi
+    fi
     rm -rf "$install_dir"
 
     local desktop_dir

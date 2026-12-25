@@ -49,8 +49,12 @@ if [ -f "$INSTALL_DIR/app.png" ]; then
     cp -f "$INSTALL_DIR/app.png" "$ICON_FILE"
     chmod 0644 "$ICON_FILE"
     rm -f "$OLD_ICON_FILE"
-    # A running desktop looks for new icons only when the theme folder itself has changed
+    # A running desktop looks for new icons only when the theme folder itself has changed,
+    # and an icon cache left by another program would still hide ours
     touch "$ICON_THEME_DIR"
+    if [ -f "$ICON_THEME_DIR/icon-theme.cache" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -q -f -t "$ICON_THEME_DIR" >/dev/null 2>&1 || true
+    fi
 fi
 
 ESCAPED_EXEC="$(printf '%s' "$BIN_LINK" | sed 's/[\\"$`]/\\&/g')"

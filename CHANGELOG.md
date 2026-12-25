@@ -2,6 +2,17 @@
 
 Changes for Switch Handover Generator are tracked independently from the other network applications.
 
+## [2.2.2] - 2026-12-25
+
+Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt
+
+### Changed
+- **Linux title bar:** Minimize, maximize and close are now in the app's own title bar, and the second title bar above it is gone. The window can still be moved by its bar and resized at its edges.
+
+### Fixed
+- **Linux icon:** The dock and menu show the app's icon right after installing, without signing in again, and also when the app is started from a terminal.
+- **Command Reference:** The command boxes are as tall as their text, without empty space above and below.
+
 ## [2.2.1] - 2026-12-25
 
 Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt
