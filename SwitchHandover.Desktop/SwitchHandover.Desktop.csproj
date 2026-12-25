@@ -25,6 +25,11 @@
     <AvaloniaResource Include="Assets\**" />
     <EmbeddedResource Include="../CHANGELOG.md" LogicalName="SwitchHandover.Changelog.md" />
   </ItemGroup>
+  <!-- Every package carries the terms and the licences of the parts made by others, beside the program. -->
+  <ItemGroup>
+    <None Include="../EULA.txt;../THIRD-PARTY-NOTICES.txt" Link="%(Filename)%(Extension)"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.5" />
     <PackageReference Include="Avalonia.Desktop" Version="11.2.5" />

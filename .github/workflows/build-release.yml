@@ -72,7 +72,6 @@ jobs:
           $ver = $env:RELEASE_VERSION
           $expected = @(
             'dist/update_manifest.json',
-            'dist/SwitchHandover.Desktop.exe',
             'dist/SwitchHandoverGenerator-win-x64.zip',
             'dist/SwitchHandoverGenerator_Setup.exe',
             "dist/SwitchHandoverGenerator_Setup_v$ver.exe",
@@ -99,11 +98,20 @@ jobs:
             throw "Manifest fileSizeBytes '$($manifest.fileSizeBytes)' does not match $actualSize."
           }
 
+          $zipNames = @(& tar -tf dist/SwitchHandoverGenerator-win-x64.zip)
+          if ($zipNames[0] -ne '!READ-FIRST-TERMS.txt') { throw "The Windows ZIP must start with the terms, not '$($zipNames[0])'." }
+          foreach ($name in @('EULA.txt', 'THIRD-PARTY-NOTICES.txt')) {
+            if ($name -notin $zipNames) { throw "Missing $name in the Windows ZIP." }
+          }
+
           foreach ($rid in @('linux-x64', 'linux-arm64')) {
             $archive = "dist/SwitchHandoverGenerator-$rid.tar.gz"
             $listing = & tar -tvzf $archive
             if ($LASTEXITCODE -ne 0) { throw "Failed to list $archive." }
             $folder = "SwitchHandoverGenerator-$rid"
+            foreach ($name in @('EULA.txt', 'THIRD-PARTY-NOTICES.txt')) {
+              if (-not ($listing -match "$([regex]::Escape("$folder/$name"))$")) { throw "Missing $name in $archive." }
+            }
             foreach ($entry in @("$folder/SwitchHandover.Desktop", "$folder/install.sh", "$folder/uninstall.sh")) {
               $line = $listing | Where-Object { $_ -match "(?:^|\s)\.?/?$([regex]::Escape($entry))$" } | Select-Object -First 1
               if (-not $line) { throw "Missing $entry in $archive." }

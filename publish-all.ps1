@@ -171,20 +171,18 @@ function Publish-Target([string]$Rid, [string]$Category, [string]$DisplayName) {
                 & (Join-Path $ScriptDir 'scripts/sign-windows-artifact.ps1') -FilePath $mainExe -CertificateOutputDirectory $DistDir -AllowDevelopmentCertificate:$AllowDevelopmentCertificate
             }
 
-            $distExe = Join-Path $DistDir "SwitchHandover.Desktop.exe"
-            Copy-Item -LiteralPath $mainExe -Destination $distExe -Force
+            # The bare program is not offered: it cannot carry the terms. Remove one left by an earlier build.
+            $bareExe = Join-Path $DistDir "SwitchHandover.Desktop.exe"
+            if (Test-Path $bareExe) { Remove-Item -LiteralPath $bareExe -Force }
 
             $winZip = Join-Path $DistDir "SwitchHandoverGenerator-win-x64.zip"
             if (Test-Path $winZip) { Remove-Item -LiteralPath $winZip -Force }
-            Compress-Archive -Path "$winDir\*" -DestinationPath $winZip -CompressionLevel Optimal
+            & (Join-Path $ScriptDir 'scripts/zip-windows.ps1') -Path (Get-ChildItem -LiteralPath $winDir).FullName -Destination $winZip
 
             $zipHash = (Get-FileHash $winZip -Algorithm SHA256).Hash.ToLowerInvariant()
             $zipLen = (Get-Item $winZip).Length
-            $exeHash = (Get-FileHash $distExe -Algorithm SHA256).Hash.ToLowerInvariant()
-            $exeLen = (Get-Item $distExe).Length
 
             $packages.Add([ordered]@{ platform = "win-x64"; packageType = "zip"; filename = "SwitchHandoverGenerator-win-x64.zip"; sha256 = $zipHash; bytes = $zipLen })
-            $packages.Add([ordered]@{ platform = "win-x64"; packageType = "standalone"; filename = "SwitchHandover.Desktop.exe"; sha256 = $exeHash; bytes = $exeLen })
 
             $iscc = Get-InnoCompiler
             $issPath = Join-Path $ScriptDir "installer.iss"

@@ -11,16 +11,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $pkgPath = Join-Path $root $PackageDir
 $zipPath = Join-Path $pkgPath "SwitchHandoverGenerator-v$Version-win-x64.zip"
-$exePath = Join-Path $pkgPath "win-x64/SwitchHandover.Desktop.exe"
 
 if (-not (Test-Path $zipPath)) {
     throw "Package not found: $zipPath"
 }
 
 $zipHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash
-$exeHash = if (Test-Path $exePath) { (Get-FileHash $exePath -Algorithm SHA256).Hash } else { "" }
 $zipBytes = (Get-Item $zipPath).Length
-$exeBytes = if (Test-Path $exePath) { (Get-Item $exePath).Length } else { 0 }
 
 $installerPath = Join-Path $pkgPath "SwitchHandoverGenerator_UserSetup_v$Version.exe"
 $installerHash = if (Test-Path $installerPath) { (Get-FileHash $installerPath -Algorithm SHA256).Hash } else { "" }
@@ -44,16 +41,6 @@ $packagesList += [ordered]@{
     filename = "SwitchHandoverGenerator-v$Version-win-x64.zip"
     sha256 = $zipHash
     bytes = $zipBytes
-}
-
-if (Test-Path $exePath) {
-    $packagesList += [ordered]@{
-        platform = "win-x64"
-        packageType = "standalone"
-        filename = "SwitchHandover.Desktop.exe"
-        sha256 = $exeHash
-        bytes = $exeBytes
-    }
 }
 
 $repoUrl = "https://github.com/LazyAutomatar/Switch-Handover-Generator"

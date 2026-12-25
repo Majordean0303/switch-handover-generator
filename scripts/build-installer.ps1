@@ -56,7 +56,8 @@ if (Test-Path $versionedSetup) {
 $zipArchive = Join-Path $outDir "SwitchHandoverGenerator-v$Version-win-x64.zip"
 if (Test-Path $exePath) {
     Write-Host "Creating portable ZIP archive..." -ForegroundColor Cyan
-    Compress-Archive -Path $exePath -DestinationPath $zipArchive -Force
+    $files = @($exePath) + @('EULA.txt', 'THIRD-PARTY-NOTICES.txt' | ForEach-Object { Join-Path $root $_ })
+    & (Join-Path $PSScriptRoot 'zip-windows.ps1') -Path $files -Destination $zipArchive
 }
 
 # Update manifest

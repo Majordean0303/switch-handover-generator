@@ -59,9 +59,10 @@ Choose the package for your operating system. All packages are self-contained an
 | :--- | :--- | :--- | :--- |
 | **Windows** | x64 (Installer) | `SwitchHandoverGenerator_Setup_v2.2.0.exe` | Run the per-user setup wizard (no admin rights required); launches from the Start menu, or from a desktop shortcut if you tick that option. |
 | **Windows** | x64 (Portable ZIP) | `SwitchHandoverGenerator-win-x64.zip` | Extract the archive and run `SwitchHandover.Desktop.exe`. |
-| **Windows** | x64 (Standalone) | `SwitchHandover.Desktop.exe` | Launch directly from Explorer or command line. |
 | **Linux** | x64 | `SwitchHandoverGenerator-linux-x64.tar.gz` | Extract and run `./install.sh`, or run `./SwitchHandover.Desktop` without installing. |
 | **Linux** | ARM64 | `SwitchHandoverGenerator-linux-arm64.tar.gz` | Same steps as x64. Built, but not yet started on a real ARM64 machine. |
+
+By downloading or using Switch Handover Generator you agree to its [terms](EULA.txt). Licences of the parts made by others are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 There is no macOS download.
 
@@ -92,7 +93,7 @@ There is no macOS download.
 
 > [!TIP]
 > - **Non-admin Windows install:** The setup wizard installs into `%LOCALAPPDATA%\Programs\SwitchHandoverGenerator` without a UAC prompt.
-> - **Unsigned Windows files:** The Windows files of this version are not code-signed, so Windows shows an "unknown publisher" or SmartScreen notice. Before you run the installer, compare `Get-FileHash .\SwitchHandoverGenerator_Setup_v2.2.0.exe -Algorithm SHA256` with the `sha256` value in the release's `update_manifest.json`. The `packages` list in that file holds the hashes of the ZIP and the standalone `.exe`.
+> - **Unsigned Windows files:** The Windows files of this version are not code-signed, so Windows shows an "unknown publisher" or SmartScreen notice. Before you run the installer, compare `Get-FileHash .\SwitchHandoverGenerator_Setup_v2.2.0.exe -Algorithm SHA256` with the `sha256` value in the release's `update_manifest.json`. The `packages` list in that file holds the hashes of the ZIP and the Linux packages.
 > - **Silent install:** `SwitchHandoverGenerator_Setup_v2.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` installs without prompts for scripted roll-outs.
 
 <a id="settings-and-display"></a>
@@ -282,6 +283,6 @@ Designed and engineered by **Yash Nalawde**, independent developer. Switch Hando
 >
 > **Support the project:** [Buy Me a Coffee](https://buymeacoffee.com/yashn0303)
 
-[Releases & checksums](https://github.com/LazyAutomatar/Switch-Handover-Generator/releases) · [License agreement](EULA.txt) · [LinkedIn](https://www.linkedin.com/in/yash-nalawde) · [Buy Me a Coffee](https://buymeacoffee.com/yashn0303)
+[Releases & checksums](https://github.com/LazyAutomatar/Switch-Handover-Generator/releases) · [License agreement](EULA.txt) · [Third-party notices](THIRD-PARTY-NOTICES.txt) · [LinkedIn](https://www.linkedin.com/in/yash-nalawde) · [Buy Me a Coffee](https://buymeacoffee.com/yashn0303)
 
 Cisco product names are trademarks of Cisco Systems, Inc. This independent project has no affiliation with Cisco. Network administrators are responsible for reviewing command sets against their change-control policies before running them on production equipment.

@@ -84,7 +84,7 @@ $setup = Join-Path $Out "${SetupBase}_Setup_v$Version.exe"
 if (-not (Test-Path $setup)) { throw "Beta installer missing: $setup" }
 
 $zip = Join-Path $Out "$SetupBase-$Version-win-x64.zip"
-Compress-Archive -Path "$AppDir\*" -DestinationPath $zip -CompressionLevel Optimal
+& (Join-Path $PSScriptRoot 'zip-windows.ps1') -Path (Get-ChildItem -LiteralPath $AppDir).FullName -Destination $zip
 
 @"
 Switch Handover Generator $Version (local lab beta)

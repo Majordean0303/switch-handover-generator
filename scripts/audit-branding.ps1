@@ -18,6 +18,7 @@ $publicDocFiles = @(
     'CHANGELOG.md',
     'EULA.txt',
     'LICENSE.md',
+    'THIRD-PARTY-NOTICES.txt',
     'installer.iss',
     'installer/SwitchHandover_UserSetup.iss',
     'publish-all.ps1',
