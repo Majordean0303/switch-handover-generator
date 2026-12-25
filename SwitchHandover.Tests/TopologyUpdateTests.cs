@@ -107,6 +107,7 @@ public class TopologyUpdateTests
     [Theory]
     [InlineData("LAB-CORE-01", "AIR-CT5520-K9", LinkType.Uplink)]
     [InlineData("WLC-01", "AIR-CT5520-K9", LinkType.Uplink)]
+    [InlineData("LAB-WIFI", "AIR-WLC4402-25-K9", LinkType.Uplink)]
     [InlineData("LAB-WIFI", "C9800-L-F-K9", LinkType.Uplink)]
     [InlineData("LAB-ROOF", "AIR-AP1562I-D-K9", LinkType.AP)]
     [InlineData("LAB-ROOF", "AIR-CAP3702I-A-K9", LinkType.AP)]

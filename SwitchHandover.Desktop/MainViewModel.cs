@@ -169,6 +169,8 @@ public partial class MainViewModel : UiOperation
     [ObservableProperty] private string reportOrganization = "";
     [ObservableProperty] private string reportEngineer = "";
     [ObservableProperty] private byte[]? reportLogo;
+    /// <summary>The evidence log as it is saved to a file, with the names on top.</summary>
+    public string LogFileText => Branding.TextHeading() + Logs;
     public ReportBranding Branding => new(ReportOrganization, ReportEngineer, ReportLogo);
 
     // Required Commands Reference
@@ -278,7 +280,7 @@ public partial class MainViewModel : UiOperation
         MaxHops = (int)MaxHops,
         ReportOrganization = ReportOrganization,
         ReportEngineer = ReportEngineer,
-        ReportLogo = ReportLogo
+        ReportLogo = ReportLogo is { } logo ? Convert.ToBase64String(logo) : null
     };
 
     public void ApplySettings(AppSettings s)
@@ -305,7 +307,7 @@ public partial class MainViewModel : UiOperation
             MaxHops = Math.Clamp(s.MaxHops, 0, 32);
             ReportOrganization = s.ReportOrganization ?? "";
             ReportEngineer = s.ReportEngineer ?? "";
-            ReportLogo = s.ReportLogo is { Length: > 0 } logo ? Desktop.ReportLogo.Normalize(logo) : null;
+            ReportLogo = Desktop.ReportLogo.FromText(s.ReportLogo);
             Settings?.SyncFromMain();
         }
         finally { _applyingSettings = false; }

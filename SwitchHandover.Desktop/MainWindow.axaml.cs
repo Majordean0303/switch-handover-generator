@@ -317,7 +317,7 @@ public partial class MainWindow : Window
     {
         var path = await FileDialogs.SaveAsync(this, $"Evidence_Log_{DateTime.Now:yyyyMMdd_HHmm}.txt", "txt");
         if (path is null) return;
-        await SwitchHandover.Core.AtomicFile.WriteAsync(path, _model.Branding.TextHeading() + _model.Logs);
+        await SwitchHandover.Core.AtomicFile.WriteAsync(path, _model.LogFileText);
         _model.Status = "Evidence log saved: " + Path.GetFileName(path);
     });
 

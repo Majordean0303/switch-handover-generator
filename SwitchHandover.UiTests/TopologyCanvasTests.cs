@@ -217,6 +217,17 @@ public class TopologyCanvasTests
             var viewer = Assert.IsType<ScrollViewer>(canvas.Parent);
             Assert.InRange(viewer.Extent.Height, 1, viewer.Viewport.Height);
 
+            // A site several times wider still fits, at a zoom below the usual steps.
+            double width = model.Diagram.Width;
+            model.Diagram.Width = width * 5;
+            canvas.Fit();
+            Settle(window);
+            Assert.InRange(canvas.Scale, TopologyCanvas.MinScale, 4);
+            Assert.InRange(viewer.Extent.Width, 1, viewer.Viewport.Width);
+            model.Diagram.Width = width;
+            canvas.Fit();
+            Settle(window);
+
             // Cables reach the moved device once it is let go, however large the site is.
             var node = model.Diagram.Nodes["LAB-ACCESS-030"];
             var from = OnWindow(window, canvas, node.CenterX, node.CenterY);

@@ -44,13 +44,13 @@ public static class HandoverPdfExporter
             writer.Write(p);
         });
 
-    sealed record Table(string Title, string[] Columns, List<string[]> Rows);
+    internal sealed record Table(string Title, string[] Columns, List<string[]> Rows);
 
     static Table Make<T>(string title, IEnumerable<T> items, params (string Name, Func<T, object?> Value)[] columns) =>
         new(title, columns.Select(c => c.Name).ToArray(), items.Select(item => columns
             .Select(c => Convert.ToString(c.Value(item), CultureInfo.InvariantCulture)?.Trim() ?? "").ToArray()).ToList());
 
-    static List<Table> Tables(HandoverAnalysis a) => new List<Table>
+    internal static List<Table> Tables(HandoverAnalysis a) => new List<Table>
     {
         Make("Health Audit", a.AuditFindings, ("Severity", x => x.Severity), ("Category", x => x.Category), ("Hostname", x => x.Hostname),
             ("Device IP", x => x.DeviceIp), ("Target", x => x.Target), ("Finding", x => x.Finding), ("Recommendation", x => x.Recommendation)),
@@ -111,7 +111,8 @@ public static class HandoverPdfExporter
             foreach (var table in Tables(_analysis)) AddTable(table);
             AddHeading(_pages[0]);
 
-            using var stream = new SKFileWStream(path);
+            // Built in memory and saved by .NET: when SkiaSharp itself cannot write a file, it takes the whole program down.
+            using var stream = new MemoryStream();
             var info = new SKDocumentPdfMetadata
             {
                 Title = "Switch Handover Report", Author = _branding.Organization, Creator = "Switch Handover Generator",
@@ -133,7 +134,8 @@ public static class HandoverPdfExporter
                 }
                 document.Close();
             }
-            stream.Flush();
+            using var file = File.Create(path);
+            stream.WriteTo(file);
         }
 
         void AddPage(float width = PageWidth, float height = PageHeight)
@@ -270,7 +272,7 @@ public static class HandoverPdfExporter
             AddRow(head, widths, headHeight, HeadFill, SKColors.White, true);
             for (int i = 0; i < table.Rows.Count; i++)
             {
-                if (i % 200 == 0) _token.ThrowIfCancellationRequested();
+                _token.ThrowIfCancellationRequested();
                 var lines = Lines(table.Rows[i], widths, false);
                 float height = Height(lines);
                 if (_y + height > Bottom)
@@ -352,8 +354,13 @@ public static class HandoverPdfExporter
                     line = word;
                     while (line.Length > 1 && Measure(line, size, bold) > width)
                     {
-                        int take = line.Length - 1;
-                        while (take > 1 && Measure(line[..take], size, bold) > width) take--;
+                        // The longest beginning that fits, found by halving: a very long word must not take seconds.
+                        int take = 1, over = line.Length;
+                        while (over - take > 1)
+                        {
+                            int middle = (take + over) / 2;
+                            if (Measure(line[..middle], size, bold) <= width) take = middle; else over = middle;
+                        }
                         if (char.IsHighSurrogate(line[take - 1]) && take < line.Length) take = take > 1 ? take - 1 : 2;
                         lines.Add(line[..take]);
                         line = line[take..];

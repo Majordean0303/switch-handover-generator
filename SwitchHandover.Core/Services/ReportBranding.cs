@@ -26,6 +26,11 @@ public sealed record ReportBranding(string? Organization = null, string? Enginee
         .Select(s => string.IsNullOrWhiteSpace(s.LocationType) ? s.Location : $"{s.Location} ({s.LocationType})")
         .Distinct(StringComparer.OrdinalIgnoreCase));
 
-    static string Clean(string? value) =>
-        string.Join(' ', TerminalTextSanitizer.SanitizeXml(value).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    /// <summary>One line of at most 120 characters, as in Settings: Excel refuses a page header above 255.</summary>
+    static string Clean(string? value)
+    {
+        var text = string.Join(' ', TerminalTextSanitizer.SanitizeXml(value).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length <= 120) return text;
+        return text[..(char.IsHighSurrogate(text[119]) ? 119 : 120)];
+    }
 }

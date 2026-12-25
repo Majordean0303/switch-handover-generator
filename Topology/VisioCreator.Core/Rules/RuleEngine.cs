@@ -73,6 +73,8 @@ public class RuleProfile
                 // Before the access point rules, because controllers share the "AIR-" prefix.
                 new ClassificationRule { RuleName = "WLC by AIR-CT Model", Priority = 38, ModelContains = "AIR-CT", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
                 new ClassificationRule { RuleName = "WLC by AIR-CT Platform", Priority = 39, CdpPlatformContains = "AIR-CT", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
+                new ClassificationRule { RuleName = "WLC by AIR-WLC Platform", Priority = 39, CdpPlatformContains = "AIR-WLC", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
+                new ClassificationRule { RuleName = "WLC by AIR-WLC Model", Priority = 38, ModelContains = "AIR-WLC", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
                 new ClassificationRule { RuleName = "AP by Model", Priority = 40, ModelContains = "AIR-", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
                 new ClassificationRule { RuleName = "AP by CDP Platform", Priority = 41, CdpPlatformContains = "AIR-", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
                 new ClassificationRule { RuleName = "AP by C91 Platform", Priority = 42, CdpPlatformContains = "C91", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },

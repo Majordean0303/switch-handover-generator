@@ -127,6 +127,35 @@ public sealed class ReportBrandingTests : IDisposable
         empty.Erase(SKColors.Transparent);
         Assert.Null(ReportLogo.Normalize(empty.Encode(SKEncodedImageFormat.Png, 100).ToArray()));
         Assert.Null(ReportLogo.FromFile(At("missing.png")));
+        // Photo-like noise, so that half the file is really half the picture.
+        using var noise = new SKBitmap(200, 200);
+        var random = new Random(1);
+        noise.Pixels = Enumerable.Range(0, 200 * 200).Select(_ => new SKColor((uint)random.Next() | 0xFF000000)).ToArray();
+        var whole = noise.Encode(SKEncodedImageFormat.Png, 100).ToArray();
+        Assert.NotNull(ReportLogo.Normalize(whole));
+        Assert.Null(ReportLogo.Normalize(whole[..(whole.Length / 2)]));
+    }
+
+    [AvaloniaFact]
+    public void A_damaged_logo_entry_leaves_the_other_settings_alone()
+    {
+        File.WriteAllText(At("settings.json"), """{ "ReportLogo": "no logo!", "ReportEngineer": "Test Engineer", "Workers": 12 }""");
+        var model = new MainViewModel();
+        try
+        {
+            model.AttachSettings(new SettingsStore(At("settings.json")));
+            Assert.Null(model.ReportLogo);
+            Assert.Equal("Test Engineer", model.ReportEngineer);
+            Assert.Equal(12, model.Workers);
+        }
+        finally { model.DisposeVault(); }
+    }
+
+    [Fact]
+    public void A_very_long_name_does_not_stop_the_excel_export()
+    {
+        Analysis(new(new string('&', 500))).ExportExcel(At("a.xlsx"), "full");
+        Assert.All(Headers(At("a.xlsx")), h => Assert.True(h.Length <= 255));
     }
 
     [AvaloniaFact]
@@ -152,6 +181,9 @@ public sealed class ReportBrandingTests : IDisposable
             Assert.Equal("Test Engineer", second.Branding.Engineer);
             Assert.NotNull(second.Settings.LogoPreview);
             Assert.NotEmpty(second.Branding.LogoPng!);
+
+            Assert.StartsWith("Prepared by: Example Network Services", second.LogFileText);
+            Assert.EndsWith(second.Logs, second.LogFileText);
 
             second.Settings.ClearLogoCommand.Execute(null);
             Assert.Null(second.Settings.LogoPreview);

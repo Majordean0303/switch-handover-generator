@@ -66,7 +66,8 @@ public partial record Device
         Hostname.Contains("WLC", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(StencilKey, "wlc", StringComparison.OrdinalIgnoreCase) ||
         Model?.Contains("C9800", StringComparison.OrdinalIgnoreCase) == true ||
-        Model?.Contains("AIR-CT", StringComparison.OrdinalIgnoreCase) == true;
+        Model?.Contains("AIR-CT", StringComparison.OrdinalIgnoreCase) == true ||
+        Model?.Contains("AIR-WLC", StringComparison.OrdinalIgnoreCase) == true;
 
     public bool IsPhoneDevice =>
         IsPhone ||
@@ -95,10 +96,11 @@ public partial record Device
         (CdpPlatform?.Contains("Aironet", StringComparison.OrdinalIgnoreCase) == true) ||
         IsApModel(CdpPlatform);
 
-    /// <summary>True for an "AIR-" access point model. "AIR-CT" models are wireless controllers.</summary>
+    /// <summary>True for an "AIR-" access point model. "AIR-CT" and "AIR-WLC" models are wireless controllers.</summary>
     internal static bool IsApModel(string? model) =>
         model?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true &&
-        !model.Contains("AIR-CT", StringComparison.OrdinalIgnoreCase);
+        !model.Contains("AIR-CT", StringComparison.OrdinalIgnoreCase) &&
+        !model.Contains("AIR-WLC", StringComparison.OrdinalIgnoreCase);
 }
 
 public enum LinkType
