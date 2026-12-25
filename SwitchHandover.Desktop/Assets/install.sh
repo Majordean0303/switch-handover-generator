@@ -37,8 +37,13 @@ if ! [ "$SCRIPT_DIR" -ef "$INSTALL_DIR" ]; then
     rm -rf "$NEW_DIR"
     mkdir -p "$NEW_DIR"
     cp -a "$SCRIPT_DIR/." "$NEW_DIR/"
-    rm -rf "$INSTALL_DIR"
-    mv "$NEW_DIR" "$INSTALL_DIR"
+    OLD_DIR="$(mktemp -d "$INSTALL_DIR.old.XXXXXX")"
+    mv "$INSTALL_DIR" "$OLD_DIR/app"
+    if ! mv "$NEW_DIR" "$INSTALL_DIR"; then
+        mv "$OLD_DIR/app" "$INSTALL_DIR"
+        exit 1
+    fi
+    rm -rf "$OLD_DIR" || true
 fi
 
 chmod 0755 "$INSTALL_DIR/$BINARY_NAME"

@@ -63,7 +63,7 @@ public sealed class LinuxUpdateTests : IDisposable
     }
 
     /// <summary>A package as it is released, with the real install.sh and a small text file as the program.</summary>
-    string Package(string program, string? unreadable = null)
+    string Package(string program, string? unreadable = null, bool failingSwap = false)
     {
         var root = Directory.CreateDirectory(Path.Combine(_dir, Guid.NewGuid().ToString("N"))).FullName;
         var tree = Directory.CreateDirectory(Path.Combine(root, "SwitchHandoverGenerator-linux-x64")).FullName;
@@ -71,6 +71,12 @@ public sealed class LinuxUpdateTests : IDisposable
         var script = File.ReadAllText(Path.Combine(Sources(), "install.sh")).Replace("\r\n", "\n");
         // Stands in for a full disk: copying fails half way.
         if (unreadable is not null) script = script.Replace("cp -a \"$SCRIPT_DIR/.\" \"$NEW_DIR/\"", $"cp -a \"$SCRIPT_DIR/SwitchHandover.Desktop\" \"$NEW_DIR/\"; echo '{unreadable}' >&2; exit 1");
+        if (failingSwap)
+        {
+            const string swap = "mv \"$NEW_DIR\" \"$INSTALL_DIR\";";
+            Assert.Contains(swap, script);
+            script = script.Replace(swap, "false;");
+        }
         File.WriteAllText(Path.Combine(tree, "install.sh"), script);
         var archive = Path.Combine(root, "package.tar.gz");
         using var tar = Process.Start("tar", ["-czf", archive, "-C", root, "SwitchHandoverGenerator-linux-x64"]);
@@ -108,5 +114,10 @@ public sealed class LinuxUpdateTests : IDisposable
         Assert.Contains("No space left on device", error.Message);
         Assert.Equal("new", File.ReadAllText(Path.Combine(installed, "SwitchHandover.Desktop")));
         Assert.False(Directory.Exists(installed + ".new"));
+
+        await Assert.ThrowsAsync<IOException>(() => UpdateService.InstallPackageAsync(Package("broken", failingSwap: true), home));
+        Assert.Equal("new", File.ReadAllText(Path.Combine(installed, "SwitchHandover.Desktop")));
+        await UpdateService.InstallPackageAsync(Package("newer"), home);
+        Assert.Equal("newer", File.ReadAllText(Path.Combine(installed, "SwitchHandover.Desktop")));
     }
 }
