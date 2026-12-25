@@ -2,6 +2,24 @@
 
 Changes for Switch Handover Generator are tracked independently from the other network applications.
 
+## [2.3.0] - 2026-12-25
+
+Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt
+
+### Added
+- **Topology tab:** The diagram now has device cards with name, address and model, cables coloured by type with a legend, port labels, and a port-channel drawn as one cable. Zoom with the mouse wheel, drag the background to look around, press Fit to see everything, and click a device or cable to highlight it.
+
+### Changed
+- **Draw.io colours:** Fiber cables are a darker orange and copper cables a dark blue-grey, so they are easier to tell apart.
+- **Long names:** A device with a long name gets a wider card, on screen and in Draw.io.
+- **Links and port-channels:** Two port-channels between the same switches stay separate cables, and links to a wireless controller are drawn as uplinks.
+
+### Fixed
+- **Draw.io:** Stray control characters from a terminal log no longer make the file unreadable.
+- **Reading captures:** UTF-16 text files without a marker are read, for example from PowerShell. Text corrected with backspace in a terminal is read as it was meant.
+- **Neighbours in the diagram:** Port names of other makers are kept, a serial number behind a device name is removed, and access points with factory names are no longer merged into one device.
+- **Reset layout:** Port-channels stay together after a reset.
+
 ## [2.2.2] - 2026-12-25
 
 Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt

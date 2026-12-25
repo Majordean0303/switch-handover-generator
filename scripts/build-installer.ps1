@@ -3,7 +3,7 @@
     Builds the non-admin Windows User Setup installer using Inno Setup 6.
 #>
 param(
-    [string]$Version = '2.2.2',
+    [string]$Version = '2.3.0',
     [switch]$SkipDotnetPublish
 )
 
