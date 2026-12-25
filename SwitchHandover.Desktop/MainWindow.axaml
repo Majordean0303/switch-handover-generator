@@ -316,7 +316,7 @@
                         ToolTip.Tip="Review or remove the selected capture sources">
                   <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedLeft">
-                      <StackPanel Width="480" Spacing="8">
+                      <StackPanel Width="420" Spacing="8">
                         <TextBlock Text="Capture sources" FontWeight="SemiBold" FontSize="14" />
                         <TextBlock Text="Files, ZIP archives and folders are analyzed together. Remove one to leave it out of the next analysis."
                                    FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />

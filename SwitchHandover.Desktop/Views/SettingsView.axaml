@@ -40,7 +40,7 @@
             <TextBlock Text="Display Density &amp; UI Scaling" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             <TextBlock Text="{Binding DetectedScalingSummary}" FontSize="11.5" Foreground="{DynamicResource AccentFillColorDefaultBrush}" TextWrapping="Wrap" />
             <ComboBox SelectedIndex="{Binding SelectedUiScaleIndex}" HorizontalAlignment="Stretch">
-              <ComboBoxItem Content="Auto (Adapts to Windows 125%/150%/175% Scaling)" />
+              <ComboBoxItem Content="Auto (follows the system scaling)" />
               <ComboBoxItem Content="75% - Ultra Compact" />
               <ComboBoxItem Content="80% - High-DPI Compact" />
               <ComboBoxItem Content="85% - Laptop / High DPI (Recommended for 150%)" />

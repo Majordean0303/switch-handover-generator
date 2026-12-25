@@ -39,6 +39,8 @@ public class SmokeTests
             Dispatcher.UIThread.RunJobs();
             var remove = ((Control)flyout.Content!).GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Remove"));
             Assert.Same(model.RemoveInputCommand, remove.Command);
+            var scroll = remove.GetVisualAncestors().OfType<ScrollViewer>().Last();
+            Assert.True(scroll.Extent.Width <= scroll.Viewport.Width, "the list is wider than its window");
             flyout.Hide();
 
             model.NavigateCommand.Execute("Live");
