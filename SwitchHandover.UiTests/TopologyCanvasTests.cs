@@ -151,6 +151,16 @@ public class TopologyCanvasTests
             Assert.NotNull(canvas.SelectedLink);
             Save(window, "canvas-cable-dark.png");
 
+            // Moving the view keeps the highlight, a plain click on the background ends it.
+            var free = OnWindow(window, canvas, 0.2, 0.2);
+            window.MouseDown(free, MouseButton.Left);
+            window.MouseMove(free + new Point(30, 0));
+            window.MouseUp(free + new Point(30, 0), MouseButton.Left);
+            Assert.NotNull(canvas.SelectedLink);
+            window.MouseDown(free, MouseButton.Left);
+            window.MouseUp(free, MouseButton.Left);
+            Assert.Null(canvas.SelectedLink);
+
             model.ResetLayout();
             Assert.Null(canvas.SelectedLink);
         }

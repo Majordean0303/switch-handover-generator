@@ -51,6 +51,7 @@ public sealed class TopologyCanvas : Control
     long _routeTime;        // milliseconds the last search for cable routes took
     bool _routesBehind;
     bool _panning;
+    bool _clearOnRelease;
     Point _panStart;
     Vector _panOffset;
 
@@ -334,15 +335,15 @@ public sealed class TopologyCanvas : Control
         if (buttons.IsLeftButtonPressed)
         {
             _drag = d.Nodes.Values.LastOrDefault(n => CardOf(n).Contains(p));
-            SelectedNodeId = _drag?.Id;
-            SelectedLink = _drag is null ? Cables().Select(c => c.Link).LastOrDefault(l => IsNear(l, p)) : null;
-            InvalidateVisual();
-            if (_drag is not null)
+            var cable = _drag is null ? Cables().Select(c => c.Link).LastOrDefault(l => IsNear(l, p)) : null;
+            if (_drag is not null) _grip = new(p.X / Scale - _drag.X, p.Y / Scale - _drag.Y);
+            if (_drag is not null || cable is not null)
             {
-                _grip = new(p.X / Scale - _drag.X, p.Y / Scale - _drag.Y);
+                Select(_drag?.Id, cable);
                 return;
             }
-            if (SelectedLink is not null) return;
+            // Only a click on the background ends the highlight; moving the view keeps it.
+            _clearOnRelease = true;
         }
         if (Viewer is not { } viewer) return;
         _panning = true;
@@ -357,6 +358,7 @@ public sealed class TopologyCanvas : Control
         if (_panning && Viewer is { } viewer)
         {
             var moved = e.GetPosition(viewer) - _panStart;
+            if (Math.Max(Math.Abs(moved.X), Math.Abs(moved.Y)) >= 3) _clearOnRelease = false;
             viewer.Offset = new Vector(Math.Max(0, _panOffset.X - moved.X), Math.Max(0, _panOffset.Y - moved.Y));
             return;
         }
@@ -376,6 +378,7 @@ public sealed class TopologyCanvas : Control
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        if (_clearOnRelease) Select(null, null);
         StopPointer();
         e.Pointer.Capture(null);
         base.OnPointerReleased(e);
@@ -394,9 +397,17 @@ public sealed class TopologyCanvas : Control
         _routeTime = clock.ElapsedMilliseconds;
     }
 
+    void Select(string? node, DiagramLink? cable)
+    {
+        SelectedNodeId = node;
+        SelectedLink = cable;
+        InvalidateVisual();
+    }
+
     void StopPointer()
     {
         _drag = null;
+        _clearOnRelease = false;
         if (_routesBehind && Diagram is { } d)
         {
             _routesBehind = false;
