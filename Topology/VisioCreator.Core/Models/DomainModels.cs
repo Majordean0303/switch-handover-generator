@@ -85,7 +85,7 @@ public partial record Device
         StencilKey == "ap" ||
         (CdpCapability?.Contains("WLAN Access Point", StringComparison.OrdinalIgnoreCase) == true) ||
         (CdpCapability?.Contains("WLAN", StringComparison.OrdinalIgnoreCase) == true && CdpCapability?.Contains("Trans-Bridge", StringComparison.OrdinalIgnoreCase) == true) ||
-        (Model?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true) ||
+        IsApModel(Model) ||
         (Model?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true) ||
         (Model?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true) ||
         (CdpPlatform?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true) ||
@@ -93,7 +93,12 @@ public partial record Device
         (Model?.Contains("Catalyst Wireless", StringComparison.OrdinalIgnoreCase) == true) ||
         (Model?.Contains("Aironet", StringComparison.OrdinalIgnoreCase) == true) ||
         (CdpPlatform?.Contains("Aironet", StringComparison.OrdinalIgnoreCase) == true) ||
-        (CdpPlatform?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true);
+        IsApModel(CdpPlatform);
+
+    /// <summary>True for an "AIR-" access point model. "AIR-CT" models are wireless controllers.</summary>
+    internal static bool IsApModel(string? model) =>
+        model?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true &&
+        !model.Contains("AIR-CT", StringComparison.OrdinalIgnoreCase);
 }
 
 public enum LinkType

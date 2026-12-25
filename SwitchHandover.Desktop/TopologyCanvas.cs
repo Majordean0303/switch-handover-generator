@@ -20,7 +20,7 @@ public sealed class TopologyCanvas : Control
 {
     /// <summary>Pixels per layout inch at 100 % zoom.</summary>
     public const double UnitScale = 70;
-    public const double MinScale = 4, MaxScale = 140;
+    public const double MinScale = 0.5, MaxScale = 140;
 
     public static readonly StyledProperty<DiagramLayout?> DiagramProperty =
         AvaloniaProperty.Register<TopologyCanvas, DiagramLayout?>(nameof(Diagram));
@@ -115,8 +115,9 @@ public sealed class TopologyCanvas : Control
         if (Diagram is not { Width: > 0, Height: > 0 } d || Viewer is not { } viewer) return;
         var view = viewer.Bounds.Size;
         if (view.Width < 100 || view.Height < 100) return;
-        // Whole steps downwards, so rounding never brings the scroll bars back.
-        SetCurrentValue(ScaleProperty, Math.Clamp(Math.Floor(Math.Min((view.Width - 16) / d.Width, (view.Height - 16) / d.Height)), MinScale, 105));
+        // Rounded down, so rounding never brings the scroll bars back. Very large sites need steps below one.
+        double fit = Math.Min((view.Width - 16) / d.Width, (view.Height - 16) / d.Height);
+        SetCurrentValue(ScaleProperty, Math.Clamp(fit >= 4 ? Math.Floor(fit) : Math.Floor(fit * 10) / 10, MinScale, 105));
         viewer.Offset = default;
     }
 

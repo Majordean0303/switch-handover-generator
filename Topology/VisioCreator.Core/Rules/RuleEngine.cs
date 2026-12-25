@@ -70,6 +70,9 @@ public class RuleProfile
 
                 new ClassificationRule { RuleName = "Access Switch", Priority = 30, HostnameRegex = @"(?i)-ACCESS-|-ACC-|_ASW|_ACCESS_|^ACCESS[-_]|^ACC[-_]", Role = "Access", Tier = 3, StencilKey = "access_switch" },
 
+                // Before the access point rules, because controllers share the "AIR-" prefix.
+                new ClassificationRule { RuleName = "WLC by AIR-CT Model", Priority = 38, ModelContains = "AIR-CT", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
+                new ClassificationRule { RuleName = "WLC by AIR-CT Platform", Priority = 39, CdpPlatformContains = "AIR-CT", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
                 new ClassificationRule { RuleName = "AP by Model", Priority = 40, ModelContains = "AIR-", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
                 new ClassificationRule { RuleName = "AP by CDP Platform", Priority = 41, CdpPlatformContains = "AIR-", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
                 new ClassificationRule { RuleName = "AP by C91 Platform", Priority = 42, CdpPlatformContains = "C91", Role = "AP", Tier = 4, StencilKey = "ap", IsAp = true },
@@ -127,7 +130,6 @@ public class RuleProfile
 
                 // WLC
                 new ClassificationRule { RuleName = "WLC by Name", Priority = 75, HostnameRegex = @"(?i)WLC", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
-                new ClassificationRule { RuleName = "WLC by Model", Priority = 76, ModelContains = "AIR-CT", Role = "Distribution", Tier = 2, StencilKey = "wlc" },
                 new ClassificationRule { RuleName = "Server Switch by Name", Priority = 85, HostnameRegex = @"(?i)Server[-_]SW", Role = "Distribution", Tier = 2, StencilKey = "dist_switch" },
                 new ClassificationRule { RuleName = "Server by Hostname", Priority = 86, HostnameRegex = @"(?i)[-_]PRX[-_]|[-_]ESXi|[-_]SRV|[-_]Server", Role = "Server", Tier = 4, StencilKey = "server" },
                 new ClassificationRule { RuleName = "Endpoint Workstation by Hostname", Priority = 87, HostnameRegex = @"(?i)^DESKTOP-|^LAPTOP-|^KOND-|^OPUD-|^OPUL-|^K0N-", Role = "External", Tier = 5, StencilKey = "external", IsExternal = true },

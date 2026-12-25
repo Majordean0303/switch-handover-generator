@@ -323,7 +323,7 @@ public partial class DataReconciler
                 string site = SiteHints.GuessSite(backup.Hostname);
 
                 bool isApDevice = (backup.Hostname != null && Device.ApHostnameRegex().IsMatch(backup.Hostname)) ||
-                                  backup.Model?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true ||
+                                  Device.IsApModel(backup.Model) ||
                                   backup.Model?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true ||
                                   backup.Model?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true ||
                                   backup.Model?.Contains("Catalyst Wireless", StringComparison.OrdinalIgnoreCase) == true;
@@ -485,7 +485,7 @@ public partial class DataReconciler
                     ? DomainSuffixRegex().Replace(n.RemoteHostname, "")
                     : n.RemoteHostname;
 
-                bool isAp = n.Platform?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true ||
+                bool isAp = Device.IsApModel(n.Platform) ||
                             n.Platform?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true ||
                             n.Platform?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true ||
                             n.Platform?.Contains("Catalyst Wireless", StringComparison.OrdinalIgnoreCase) == true ||
@@ -522,7 +522,7 @@ public partial class DataReconciler
                     dstDev.Model = n.Platform;
 
                 bool isAp = dstDev.IsApDevice ||
-                            n.Platform?.Contains("AIR-", StringComparison.OrdinalIgnoreCase) == true ||
+                            Device.IsApModel(n.Platform) ||
                             n.Platform?.Contains("C91", StringComparison.OrdinalIgnoreCase) == true ||
                             n.Platform?.Contains("CW91", StringComparison.OrdinalIgnoreCase) == true ||
                             n.Platform?.Contains("Catalyst Wireless", StringComparison.OrdinalIgnoreCase) == true ||

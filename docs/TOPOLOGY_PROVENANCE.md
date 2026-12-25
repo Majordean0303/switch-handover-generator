@@ -31,6 +31,7 @@ Kept from this repository on purpose:
 - `ConfigParser` keeps its bounded prompt quantifiers (no regex timeouts on large captures).
 - `PortKey` keeps its generated regexes and management-port handling; `OrthogonalLinkRouter` keeps its indexed corridor buckets (same results as Reporter).
 - Cancellation-token overloads, `TopologyGraph.Warnings`, device evidence and the page-per-site `LayoutResult` writer (now `LegacyOpenXmlVisioExporter`) for the COM fallback.
+- `Device.IsApModel` and the first `RuleEngine` rules: "AIR-CT" models are wireless controllers, not access points. `HostKey` also removes a domain behind a factory access point name.
 - Reporter telemetry (`TopologyBridge` health inference, inferred parent/port fallbacks) is not included.
 
 ## Handover adapter

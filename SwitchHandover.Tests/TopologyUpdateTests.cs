@@ -105,7 +105,40 @@ public class TopologyUpdateTests
     }
 
     [Theory]
+    [InlineData("LAB-CORE-01", "AIR-CT5520-K9", LinkType.Uplink)]
+    [InlineData("WLC-01", "AIR-CT5520-K9", LinkType.Uplink)]
+    [InlineData("LAB-WIFI", "C9800-L-F-K9", LinkType.Uplink)]
+    [InlineData("LAB-ROOF", "AIR-AP1562I-D-K9", LinkType.AP)]
+    [InlineData("LAB-ROOF", "AIR-CAP3702I-A-K9", LinkType.AP)]
+    public void Controller_and_access_point_in_a_capture_get_their_own_cable(string name, string platform, LinkType cable)
+    {
+        var read = Analyze(Encoding.UTF8.GetBytes(Capture.Replace("LAB-CORE-01", name).Replace("C9500-48Y4C", platform).Replace("Router Switch IGMP", "Host")));
+        Assert.Equal(cable, Assert.Single(read.Graph.Edges).Type);
+        Assert.Equal(cable == LinkType.AP, read.Graph.Nodes.Values.Single(d => d.Hostname == name).Role == "AP");
+        Assert.Equal(cable == LinkType.AP, Assert.Single(read.Layout.Links).Kind is "AP" or "Campus AP");
+    }
+
+    [Fact]
+    public void Drawio_uses_the_new_cable_colours_and_a_wider_card_for_a_long_name()
+    {
+        string Export(string capture, out double width)
+        {
+            var read = Analyze(Encoding.UTF8.GetBytes(capture));
+            width = read.Layout.Nodes.Values.Max(n => n.W);
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".drawio");
+            try { read.ExportDrawIo(path); return File.ReadAllText(path); }
+            finally { File.Delete(path); }
+        }
+        Assert.Contains("#D97706", Export(Capture, out var normal));
+        Assert.Contains("#334155", Export(Capture.Replace("10G SFP-10GBase-SR", "1000 10/100/1000BaseTX").Replace("TenGig", "Gig").Replace("Te1/1/1", "Gi1/1/1"), out _));
+        Export(Capture.Replace("LAB-CORE-01", "LAB-CORE-01-WITH-A-VERY-LONG-NAME-FOR-A-CARD"), out var wide);
+        Assert.True(wide > normal);
+    }
+
+    [Theory]
     [InlineData("APACC3.E551.8FA0", "APACC3.E551.8FA0")]
+    [InlineData("APACC3.E551.8FA0.lab.example", "APACC3.E551.8FA0")]
+    [InlineData("AP-ROOF.lab.example", "AP-ROOF")]
     [InlineData("sw1.example.co.uk", "SW1")]
     public void Factory_access_point_names_keep_their_dots(string name, string key) => Assert.Equal(key, HostKey.Of(name));
 
