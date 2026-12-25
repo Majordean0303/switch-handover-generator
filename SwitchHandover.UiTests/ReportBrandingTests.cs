@@ -102,7 +102,7 @@ public sealed class ReportBrandingTests : IDisposable
     [Fact]
     public void Figures_use_the_singular_and_mark_only_what_needs_attention()
     {
-        var site = new ReportFigures([new() { Hostname = "LAB-SW-1" }], 24, 1, 1, 1, 0);
+        var site = new ReportFigures([new() { Hostname = "LAB-SW-1" }], 0, 24, 1, 1, 1, 0);
         Assert.Equal(["switch", "of 24 ports connected", "VLAN", "critical finding", "warnings"], site.Band.Select(b => b.Name));
         Assert.Equal([null, null, null, "#B91C1C", null], site.Band.Select(b => b.Color));
         Assert.Equal([0, 0, 0, 0, 0], ReportFigures.From([], null, null, null).Band.Select(b => b.Value));

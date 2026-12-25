@@ -44,6 +44,14 @@ public static class HandoverPdfExporter
             writer.Write(p);
         });
 
+    /// <summary>The words of the first page, for the tests.</summary>
+    internal static List<string> FirstPage(HandoverAnalysis analysis)
+    {
+        using var writer = new Writer(analysis, null, default);
+        writer.LayOut();
+        return writer.Heading;
+    }
+
     internal sealed record Table(string Title, string[] Columns, List<string[]> Rows);
 
     static Table Make<T>(string title, IEnumerable<T> items, params (string Name, Func<T, object?> Value)[] columns) =>
@@ -103,14 +111,21 @@ public static class HandoverPdfExporter
             return SKTypeface.FromStream(stream) ?? throw new InvalidOperationException("The report font could not be loaded.");
         }
 
-        public void Write(string path)
+        /// <summary>The words of the first page in drawing order, for the tests.</summary>
+        public List<string> Heading { get; } = [];
+
+        // Pages are laid out first, so the contents and the footers know every page number.
+        public void LayOut()
         {
-            // Pages are laid out first, so the contents and the footers know every page number.
             AddPage();
             if (_topology is not null) AddTopology(_topology);
             foreach (var table in Tables(_analysis)) AddTable(table);
             AddHeading(_pages[0]);
+        }
 
+        public void Write(string path)
+        {
+            LayOut();
             // Built in memory and saved by .NET: when SkiaSharp itself cannot write a file, it takes the whole program down.
             using var stream = new MemoryStream();
             var info = new SKDocumentPdfMetadata
@@ -164,8 +179,12 @@ public static class HandoverPdfExporter
         void AddHeading(Page page)
         {
             const float right = PageWidth - Margin, column = 330, second = 412;
-            void Put(string text, float x, float y, float size, SKColor color, bool bold = false, float width = 0) =>
-                page.Items.Add(canvas => Draw(canvas, text, x, y, size, color, bold, width));
+            void Put(string text, float x, float y, float size, SKColor color, bool bold = false, float width = 0)
+            {
+                if (width > 0) text = Fit(text, width, size, bold, 1)[0];
+                Heading.Add(text);
+                page.Items.Add(canvas => Draw(canvas, text, x, y, size, color, bold));
+            }
             void Line(float x, float y, float width, float height, SKColor color) => page.Items.Add(canvas =>
             {
                 using var paint = new SKPaint { Color = color };
@@ -254,12 +273,16 @@ public static class HandoverPdfExporter
             if (switches.Count > 0) Put("Switches", second, y, 13, Ink, true);
             int room = Math.Max(1, (int)((Bottom - 34 - (y + 23)) / 21) + 1);
             int shown = switches.Count <= room ? switches.Count : room - 1;
+            // A long address (IPv6) is shown whole: its end is what tells two switches apart.
+            float address = switches.Take(shown).Select(s => Measure(s.IpAddress, 10, false)).Append(list - 308).Max() + 1;
+            address = Math.Min(address, 230);
+            float model = address > list - 300 ? 70 : 120, host = list - address - model - 18;
             for (int i = 0; i < shown; i++)
             {
                 float line = y + 23 + i * 21;
-                Put(switches[i].Hostname, second, line, 11, Ink, true, 170);
-                Put(switches[i].Model, second + 180, line, 10, Soft, false, 120);
-                Put(switches[i].IpAddress, second + 308, line, 10, Soft, false, list - 308);
+                Put(switches[i].Hostname, second, line, 11, Ink, true, host);
+                Put(switches[i].Model, second + host + 10, line, 10, Soft, false, model);
+                Put(switches[i].IpAddress, right - address, line, 10, Soft, false, address);
                 Line(second, line + 7, list, 0.5f, Rule);
             }
             if (shown < switches.Count) Put($"and {Number(switches.Count - shown)} more, see Switch Details", second, y + 23 + shown * 21, 10, Soft);

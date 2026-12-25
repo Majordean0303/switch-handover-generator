@@ -20,4 +20,7 @@ public class PortMapping
     public string NeighbourHostname { get; set; } = "-";
     public string NeighbourDeviceIp { get; set; } = "-";
     public string NeighbourPortNo { get; set; } = "-";
+
+    /// <summary>The capture this row came from. Not part of any table; tells devices without a hostname apart.</summary>
+    internal string Capture { get; set; } = "";
 }

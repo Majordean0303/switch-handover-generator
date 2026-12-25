@@ -11,4 +11,7 @@ public class SfpInventory
     public string Pid { get; set; } = "";
     public string SerialNumber { get; set; } = "N/A";
     public string InUse { get; set; } = "Unknown";
+
+    /// <summary>The capture this row came from. Not part of any table; tells devices without a hostname apart.</summary>
+    internal string Capture { get; set; } = "";
 }

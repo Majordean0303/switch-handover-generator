@@ -11,6 +11,10 @@ Installing this update means you agree to the new terms: https://github.com/Lazy
 - **Excel cover sheet:** The cover has the same order and the same figures, with the linked sheets beside the switches. It still appears only when report branding is filled in.
 - **Long names:** A name that does not fit on the first page of the PDF ends with "…".
 
+### Fixed
+- **Port Capacity and Readiness:** Both now cover every port, also when the All ports option is off. Before, err-disabled ports without a neighbour were missing then.
+- **Captures without a hostname:** Such switches now appear in Port Capacity and in the device checks of Readiness, each one by itself.
+
 ## [2.3.0] - 2026-12-25
 
 Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt

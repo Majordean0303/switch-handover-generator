@@ -259,15 +259,20 @@ public sealed record HandoverAnalysis(
             var ports = new List<PortMapping>();
             var sfps = new List<SfpInventory>();
             var allPorts = new List<PortMapping>();
+            var checkedPorts = new List<PortMapping>();
             var vlans = new List<VlanSummary>();
             var portChannels = new List<PortChannelSummary>();
             var backups = new List<ParsedBackup>();
             foreach (var item in usable)
             {
+                foreach (var s in item.Switches) s.Capture = item.File;
+                foreach (var p in item.Ports.Concat(item.CheckedPorts)) p.Capture = item.File;
+                foreach (var s in item.Sfps) s.Capture = item.File;
                 switches.AddRange(item.Switches);
                 ports.AddRange(item.Ports);
                 sfps.AddRange(item.Sfps);
                 allPorts.AddRange(item.AllPorts);
+                checkedPorts.AddRange(item.CheckedPorts);
                 vlans.AddRange(item.Vlans);
                 portChannels.AddRange(item.PortChannels);
                 if (item.Backup is not null)
@@ -282,13 +287,13 @@ public sealed record HandoverAnalysis(
                 .Where(g => g.Select(s => s.IpAddress).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
                 .ToDictionary(g => g.Key, g => g.First().IpAddress, StringComparer.OrdinalIgnoreCase);
 
-            foreach (var p in ports.Concat(allPorts))
+            foreach (var p in ports.Concat(checkedPorts))
             {
                 if (!ValidIp(p.NeighbourDeviceIp) && ipDirectory.TryGetValue(HostKey.Of(p.NeighbourHostname), out var ip))
                     p.NeighbourDeviceIp = ip;
             }
             var ordered = sources.OrderBy(s => s.IsProblem ? 0 : 1).ThenBy(s => s.Source, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.File, StringComparer.OrdinalIgnoreCase).ToList();
-            return Build(switches, ports, sfps, allPorts, backups, notes, vlans, portChannels, token) with { Sources = ordered };
+            return Build(switches, ports, sfps, allPorts, backups, notes, vlans, portChannels, token, checkedPorts) with { Sources = ordered };
         }
         finally { if (Directory.Exists(temporary)) Directory.Delete(temporary, true); }
     }
@@ -322,7 +327,7 @@ public sealed record HandoverAnalysis(
             item.Sfps.AddRange(parser.ParseSfpInventory());
         token.ThrowIfCancellationRequested();
         var fileAllPorts = parser.ParsePortMapping(true);
-        item.PortCount = fileAllPorts.Count;
+        item.CheckedPorts.AddRange(fileAllPorts);
         if (options.IncludeAllPorts)
             item.AllPorts.AddRange(fileAllPorts);
         token.ThrowIfCancellationRequested();
@@ -342,7 +347,7 @@ public sealed record HandoverAnalysis(
     static string Summary(FileParseOutput item)
     {
         var parts = new List<string>();
-        bool ap = item.Switches.Any(s => s.DeviceType.Contains("AP", StringComparison.OrdinalIgnoreCase));
+        bool ap = item.Switches.Any(DeviceKey.IsAccessPoint);
         if (ap) parts.Add("Access point");
         else if (item.Switches.Count > 1) parts.Add($"{item.Switches.Count}-member stack");
         else parts.Add("Switch");
@@ -363,12 +368,14 @@ public sealed record HandoverAnalysis(
         public string Source { get; init; } = "";
         public DateTime LastWrite { get; set; }
         public string? Error { get; set; }
-        public int PortCount { get; set; }
+        public int PortCount => CheckedPorts.Count;
         public SourceResult? Result { get; set; }
         public List<SwitchDetails> Switches { get; } = [];
         public List<PortMapping> Ports { get; } = [];
         public List<SfpInventory> Sfps { get; } = [];
         public List<PortMapping> AllPorts { get; } = [];
+        /// <summary>Every port of the capture, also when the All ports table is switched off.</summary>
+        public List<PortMapping> CheckedPorts { get; } = [];
         public List<VlanSummary> Vlans { get; } = [];
         public List<PortChannelSummary> PortChannels { get; } = [];
         public ParsedBackup? Backup { get; set; }
@@ -383,7 +390,8 @@ public sealed record HandoverAnalysis(
         List<string>? notes = null,
         List<VlanSummary>? vlans = null,
         List<PortChannelSummary>? portChannels = null,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        List<PortMapping>? checkedPorts = null)
     {
         notes ??= [];
         sfps ??= [];
@@ -529,8 +537,10 @@ public sealed record HandoverAnalysis(
             }
         }
         var layout = DiagramLayoutEngine.Build(nodes, links, null, token);
-        var capacities = BuildCapacities(switches, ports, allPorts, sfps);
-        var auditFindings = BuildAuditFindings(switches, ports, allPorts, sfps);
+        // Port figures and findings always cover every port; the All ports option only decides about the table.
+        var portPool = checkedPorts is { Count: > 0 } ? checkedPorts : allPorts.Count > 0 ? allPorts : ports;
+        var capacities = BuildCapacities(switches, portPool, sfps);
+        var auditFindings = BuildAuditFindings(switches, ports, portPool, sfps);
         foreach (var f in auditFindings)
         {
             f.Target = SecretRedactor.Redact(f.Target);
@@ -543,18 +553,18 @@ public sealed record HandoverAnalysis(
 
     private static List<PortCapacitySummary> BuildCapacities(
         List<SwitchDetails> switches,
-        List<PortMapping> ports,
-        List<PortMapping> allPorts,
+        List<PortMapping> portPool,
         List<SfpInventory> sfps)
     {
         var results = new List<PortCapacitySummary>();
-        var portPool = allPorts.Count > 0 ? allPorts : ports;
+        var portsOf = portPool.ToLookup(DeviceKey.Of);
+        var sfpsOf = sfps.ToLookup(DeviceKey.Of);
 
-        foreach (var group in switches.Where(s => Known(s.Hostname) && !s.DeviceType.Contains("AP", StringComparison.OrdinalIgnoreCase)).GroupBy(s => HostKey.Of(s.Hostname)))
+        foreach (var group in switches.Where(s => !DeviceKey.IsAccessPoint(s)).GroupBy(DeviceKey.Of))
         {
             var first = group.First();
             int reportedPorts = group.Sum(s => int.TryParse(s.TotalPorts, out int n) ? n : 0);
-            var swPorts = portPool.Where(p => HostKey.Same(p.Hostname, first.Hostname)).ToList();
+            var swPorts = portsOf[group.Key].ToList();
             int totalPhysical = Math.Max(reportedPorts, swPorts.Count);
 
             int up = swPorts.Count(p => p.State.Equals("up", StringComparison.OrdinalIgnoreCase));
@@ -566,7 +576,7 @@ public sealed record HandoverAnalysis(
             int trunk = swPorts.Count(p => p.Mode.Equals("Trunk", StringComparison.OrdinalIgnoreCase));
             int routed = swPorts.Count(p => p.Mode.Contains("Routed", StringComparison.OrdinalIgnoreCase) || p.Mode.Contains("L3", StringComparison.OrdinalIgnoreCase));
 
-            var swSfps = sfps.Where(s => HostKey.Same(s.Hostname, first.Hostname)).ToList();
+            var swSfps = sfpsOf[group.Key].ToList();
             int totalSfps = swSfps.Count;
             int activeSfps = swSfps.Count(s => s.InUse.Equals("Yes", StringComparison.OrdinalIgnoreCase));
 
@@ -598,18 +608,15 @@ public sealed record HandoverAnalysis(
     private static List<AuditFinding> BuildAuditFindings(
         List<SwitchDetails> switches,
         List<PortMapping> ports,
-        List<PortMapping> allPorts,
+        List<PortMapping> portPool,
         List<SfpInventory> sfps)
     {
         var findings = new List<AuditFinding>();
-        var portPool = allPorts.Count > 0 ? allPorts : ports;
 
         // 1. Device-level checks
-        foreach (var group in switches.Where(s => Known(s.Hostname)).GroupBy(s => HostKey.Of(s.Hostname)))
+        foreach (var group in switches.Where(s => !DeviceKey.IsAccessPoint(s)).GroupBy(DeviceKey.Of))
         {
             var first = group.First();
-            if (first.DeviceType.Contains("AP", StringComparison.OrdinalIgnoreCase))
-                continue;
 
             foreach (var member in group)
             {
@@ -775,6 +782,6 @@ public sealed record HandoverAnalysis(
         return "Access";
     }
 
-    static bool Known(string? s) => !string.IsNullOrWhiteSpace(s) && s is not "-" and not "N/A" and not "Unknown";
+    static bool Known(string? s) => DeviceKey.Known(s);
     static bool ValidIp(string s) => IPAddress.TryParse(s, out var ip) && !ip.Equals(IPAddress.Any) && !ip.Equals(IPAddress.None);
 }

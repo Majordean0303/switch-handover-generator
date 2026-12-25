@@ -265,6 +265,8 @@ public static class HandoverExcelExporter
         ws.Column(1).Width = 3;
         ws.Columns(first, last).Width = 26;
 
+        // Chinese or Korean letters and wide capitals need more room than an average letter.
+        static double Letters(string text) => text.Sum(c => c >= 0x1100 ? 2.2 : c is 'W' or 'M' or '@' ? 1.9 : char.IsUpper(c) ? 1.3 : 1);
         // Excel does not make a row higher for text in joined cells, so the height is set here.
         void Joined(int row, int from, int to, string text, double size, bool bold, XLColor color, int perLine, double lineHeight)
         {
@@ -272,7 +274,7 @@ public static class HandoverExcelExporter
             ws.Cell(row, from).SetValue(text);
             range.Style.Font.SetFontSize(size).Font.SetBold(bold).Font.SetFontColor(color);
             range.Style.Alignment.SetWrapText(true).Alignment.SetVertical(XLAlignmentVerticalValues.Top);
-            ws.Row(row).Height = Math.Max(ws.Row(row).Height, Math.Min(400, lineHeight * (1 + text.Length / perLine)));
+            ws.Row(row).Height = Math.Max(ws.Row(row).Height, Math.Min(400, lineHeight * (1 + (int)(Letters(text) / perLine))));
         }
 
         Joined(2, first, 4, "Switch Handover Report", 24, true, ink, 60, 36);

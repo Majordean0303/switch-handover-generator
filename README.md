@@ -26,6 +26,7 @@ Parse Cisco Catalyst switch configurations, wireless AP operational logs, and re
 > **What's New in v2.3.1** (25 December 2026)
 > - **First page of the PDF:** It now shows the site in figures (switches, connected ports, VLANs, critical findings and warnings) and lists the switches beside the contents.
 > - **Excel cover sheet:** The `Cover` sheet has the same order and the same figures.
+> - **Port Capacity and Readiness:** Both cover every port, also when **All ports** is off.
 >
 > **New in v2.3.0**
 > - **Topology tab:** The diagram shows device cards, coloured cables and port labels. Zoom with the mouse wheel, drag the background to look around, press **Fit** to see everything, and click a device or cable to highlight it.

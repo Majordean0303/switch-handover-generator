@@ -20,4 +20,7 @@ public class SwitchDetails
     public string DefaultGateway { get; set; } = "N/A";
     public string NtpServer { get; set; } = "";
     public string ActivePowerSupplies { get; set; } = "1";
+
+    /// <summary>The capture this row came from. Not part of any table; tells devices without a hostname apart.</summary>
+    internal string Capture { get; set; } = "";
 }
