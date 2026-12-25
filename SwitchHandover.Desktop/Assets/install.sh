@@ -7,11 +7,14 @@ BINARY_NAME="SwitchHandover.Desktop"
 INSTALL_DIR="$HOME/.local/share/switch-handover-generator"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
-ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+ICON_THEME_DIR="$HOME/.local/share/icons/hicolor"
+ICON_DIR="$ICON_THEME_DIR/512x512/apps"
 
 BIN_LINK="$BIN_DIR/$APP_ID"
 DESKTOP_FILE="$DESKTOP_DIR/$APP_ID.desktop"
 ICON_FILE="$ICON_DIR/$APP_ID.png"
+# Versions up to 2.2.1 put the 512 px icon here
+OLD_ICON_FILE="$ICON_THEME_DIR/256x256/apps/$APP_ID.png"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -45,6 +48,9 @@ ln -sf "$INSTALL_DIR/$BINARY_NAME" "$BIN_LINK"
 if [ -f "$INSTALL_DIR/app.png" ]; then
     cp -f "$INSTALL_DIR/app.png" "$ICON_FILE"
     chmod 0644 "$ICON_FILE"
+    rm -f "$OLD_ICON_FILE"
+    # A running desktop looks for new icons only when the theme folder itself has changed
+    touch "$ICON_THEME_DIR"
 fi
 
 ESCAPED_EXEC="$(printf '%s' "$BIN_LINK" | sed 's/[\\"$`]/\\&/g')"
@@ -59,6 +65,7 @@ Terminal=false
 Type=Application
 Categories=Network;System;Utility;
 StartupNotify=true
+StartupWMClass=$BINARY_NAME
 EOF
 
 chmod 0644 "$DESKTOP_FILE"

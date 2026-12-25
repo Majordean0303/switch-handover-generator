@@ -8,11 +8,12 @@ main() {
     local install_dir="$HOME/.local/share/switch-handover-generator"
     local bin_link="$HOME/.local/bin/$APP_ID"
     local desktop_file="$HOME/.local/share/applications/$APP_ID.desktop"
-    local icon_file="$HOME/.local/share/icons/hicolor/256x256/apps/$APP_ID.png"
+    local icon_theme_dir="$HOME/.local/share/icons/hicolor"
 
     rm -f "$bin_link"
     rm -f "$desktop_file"
-    rm -f "$icon_file"
+    # 256x256 held the icon up to 2.2.1
+    rm -f "$icon_theme_dir/512x512/apps/$APP_ID.png" "$icon_theme_dir/256x256/apps/$APP_ID.png"
     rm -rf "$install_dir"
 
     local desktop_dir

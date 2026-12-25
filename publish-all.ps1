@@ -86,6 +86,7 @@ function Compress-UnixPackage([string]$Root, [string]$Tree, [string]$Archive) {
         try {
             $relative = Get-RelativePathCompat $Root $Tree
             if ($zip) { & zip -q -r $Archive $relative }
+            elseif ($IsLinux) { & tar -czf $Archive --owner=0 --group=0 --numeric-owner $relative } # no build user name inside
             else { & tar -czf $Archive $relative }
             if ($LASTEXITCODE -ne 0) { throw "Could not package $Tree (exit $LASTEXITCODE)." }
         } finally { Pop-Location }

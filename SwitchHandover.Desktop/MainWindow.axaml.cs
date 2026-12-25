@@ -113,10 +113,40 @@ public partial class MainWindow : Window
         }
         else
         {
+            // Avalonia's X11 backend ignores ExtendClientAreaToDecorationsHint and would leave the
+            // system title bar above ours, so keep only the resize border and show our own buttons.
+            ExtendClientAreaToDecorationsHint = false;
+            SystemDecorations = SystemDecorations.BorderOnly;
             TitleBarLeadingContent.Margin = new Thickness(8, 0, 12, 0);
-            TitleBarTrailingContent.Margin = new Thickness(0, 0, 14, 0);
+            TitleBarTrailingContent.Margin = new Thickness(0, 0, 8, 0);
+            WindowCaptionButtons.IsVisible = true;
         }
     }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && MaximizeGlyph != null) UpdateMaximizeButton();
+    }
+
+    private void UpdateMaximizeButton()
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        MaximizeGlyph.Data = Avalonia.Media.Geometry.Parse(maximized
+            ? "M 2.5,2.5 V 0.5 H 9.5 V 7.5 H 7.5 M 0.5,2.5 H 7.5 V 9.5 H 0.5 Z"
+            : "M 0.5,0.5 H 9.5 V 9.5 H 0.5 Z");
+        ToolTip.SetTip(MaximizeButton, maximized ? "Restore" : "Maximize");
+        Avalonia.Automation.AutomationProperties.SetName(MaximizeButton, maximized ? "Restore window" : "Maximize window");
+    }
+
+    private void OnMinimizeClick(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeRestoreClick(object? sender, RoutedEventArgs e) => ToggleMaximized();
+
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+
+    private void ToggleMaximized() =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     protected override void OnOpened(EventArgs e)
     {
@@ -195,8 +225,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (CanResize)
-            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        if (CanResize) ToggleMaximized();
     }
 
     private void OnOverlayBackdropPressed(object? sender, PointerPressedEventArgs e)

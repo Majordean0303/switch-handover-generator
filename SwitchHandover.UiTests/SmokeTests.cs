@@ -1,9 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Xunit;
 using SwitchHandover.Desktop;
 
@@ -265,7 +268,7 @@ public class SmokeTests
                 frame!.Save(Path.Combine(outDir, fileName));
             }
 
-            foreach (var (page, name) in new[] { ("Workspace", "workspace"), ("Live", "live-ssh"), ("Settings", "settings"), ("About", "about") })
+            foreach (var (page, name) in new[] { ("Workspace", "workspace"), ("Live", "live-ssh"), ("Commands", "commands"), ("Settings", "settings"), ("About", "about") })
             {
                 model.NavigateCommand.Execute(page);
                 model.SetTheme(1);
@@ -322,6 +325,77 @@ public class SmokeTests
             Assert.True(scroll.Extent.Width >= content.Bounds.Width);
             if (width >= 1280)
                 Assert.True(scroll.Extent.Width <= scroll.Viewport.Width + 1, $"needless scroll bar: {scroll.Extent.Width} in {scroll.Viewport.Width}, window {window.ClientSize.Width}, page {window.FindControl<Grid>("PageHost")!.Bounds}");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Command_boxes_are_as_tall_as_their_text()
+    {
+        var window = new MainWindow { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            var model = Assert.IsType<MainViewModel>(window.DataContext);
+            model.NavigateCommand.Execute("Commands");
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var boxes = window.GetVisualDescendants().OfType<TextBox>()
+                .Where(b => b.IsEffectivelyVisible && (b.Text == model.SwitchCommandsText || b.Text == model.ApCommandsText)).ToList();
+            Assert.Equal(2, boxes.Count);
+            foreach (var box in boxes)
+            {
+                var text = box.GetVisualDescendants().OfType<TextPresenter>().Single();
+                double above = text.TranslatePoint(default, box)!.Value.Y;
+                double below = box.Bounds.Height - above - text.TextLayout.Height;
+                Assert.InRange(above, 0, 12);
+                Assert.InRange(below, 0, 12);
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(640)]
+    [InlineData(760)]
+    [InlineData(1440)]
+    public void Linux_window_buttons_sit_in_the_title_bar_and_work(double width)
+    {
+        var window = new MainWindow { MinWidth = 640, Width = width, Height = 700 };
+        try
+        {
+            window.Show();
+            Assert.IsType<MainViewModel>(window.DataContext).IsUpdateAvailable = true;
+            Dispatcher.UIThread.RunJobs();
+            // Opening may shrink the window to the test screen, so set the width again.
+            window.Width = width;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var buttons = window.FindControl<StackPanel>("WindowCaptionButtons")!;
+            // Windows and macOS draw their own buttons into the title bar.
+            Assert.Equal(OperatingSystem.IsLinux(), buttons.IsVisible);
+            if (!OperatingSystem.IsLinux()) return;
+
+            Assert.Equal(SystemDecorations.BorderOnly, window.SystemDecorations);
+            var titleBar = window.FindControl<Grid>("TitleBar")!;
+            Assert.Equal(titleBar.Bounds.Width, buttons.Bounds.Right, 1);
+            var trailing = window.FindControl<StackPanel>("TitleBarTrailingContent")!;
+            Assert.InRange(trailing.Bounds.Left, 100, buttons.Bounds.Left - trailing.Bounds.Width);
+
+            var maximize = window.FindControl<Button>("MaximizeButton")!;
+            void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Click(maximize);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            Assert.Equal("Restore", ToolTip.GetTip(maximize));
+            Click(maximize);
+            Assert.Equal(WindowState.Normal, window.WindowState);
+            Assert.Equal("Maximize", ToolTip.GetTip(maximize));
+            Click(window.FindControl<Button>("MinimizeButton")!);
+            Assert.Equal(WindowState.Minimized, window.WindowState);
+            bool closed = false;
+            window.Closed += (_, _) => closed = true;
+            Click(window.FindControl<Button>("CloseButton")!);
+            Assert.True(closed);
         }
         finally { window.Close(); }
     }

@@ -68,11 +68,38 @@
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+    <!-- Window buttons inside the app's title bar (Linux; Windows and macOS draw their own) -->
+    <Style Selector="Button.caption">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.caption.close:pointerover">
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#C42B1C" />
+    </Style>
+    <Style Selector="Button.caption.close:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#A52417" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*">
     <!-- Top TitleBar / Header (38px extend-client-area, caption clearance set in code-behind) -->
-    <Grid x:Name="TitleBar" Grid.Row="0" Height="38" ColumnDefinitions="*,Auto"
+    <Grid x:Name="TitleBar" Grid.Row="0" Height="38" ColumnDefinitions="*,Auto,Auto"
           Background="Transparent" PointerPressed="OnTitleBarPointerPressed" DoubleTapped="OnTitleBarDoubleTapped">
       <Grid x:Name="TitleBarLeadingContent" Grid.Column="0" ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center" Margin="8,0,0,0">
         <Button x:Name="PaneToggleButton" Grid.Column="0" Click="OnPaneToggleClick"
@@ -149,8 +176,28 @@
         </Button>
       </StackPanel>
 
+      <!-- Window buttons, shown where the system does not draw them into the app's title bar -->
+      <StackPanel x:Name="WindowCaptionButtons" Grid.Column="2" Orientation="Horizontal" IsVisible="False">
+        <Button x:Name="MinimizeButton" Classes="caption" Click="OnMinimizeClick"
+                AutomationProperties.Name="Minimize window" ToolTip.Tip="Minimize">
+          <Path Data="M 0,0.5 H 10" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2"
+                Width="10" Height="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Button>
+        <Button x:Name="MaximizeButton" Classes="caption" Click="OnMaximizeRestoreClick"
+                AutomationProperties.Name="Maximize window" ToolTip.Tip="Maximize">
+          <Path x:Name="MaximizeGlyph" Data="M 0.5,0.5 H 9.5 V 9.5 H 0.5 Z"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2"
+                Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Button>
+        <Button x:Name="CloseButton" Classes="caption close" Click="OnCloseClick"
+                AutomationProperties.Name="Close window" ToolTip.Tip="Close">
+          <Path Data="M 0,0 L 10,10 M 10,0 L 0,10" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2"
+                Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Button>
+      </StackPanel>
+
       <!-- Global Activity Progress Bar -->
-      <ProgressBar Grid.Column="0" Grid.ColumnSpan="2" VerticalAlignment="Bottom" Height="3"
+      <ProgressBar Grid.Column="0" Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="3"
                    IsIndeterminate="True" IsVisible="{Binding IsBusy}" IsHitTestVisible="False"
                    Foreground="{DynamicResource AccentFillColorDefaultBrush}" Background="Transparent" BorderThickness="0" />
     </Grid>
@@ -1000,7 +1047,7 @@
                       <TextBlock Text="Run with paging disabled before saving session log:" FontSize="11.5"
                                  Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                       <TextBox Text="{Binding SwitchCommandsText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                               FontFamily="{DynamicResource CodeFontFamily}" FontSize="12" MinHeight="240" />
+                               FontFamily="{DynamicResource CodeFontFamily}" FontSize="12" />
                     </StackPanel>
                   </Border>
 
@@ -1012,7 +1059,7 @@
                       <TextBlock Text="Required for standalone/CAPWAP AP captures:" FontSize="11.5"
                                  Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                       <TextBox Text="{Binding ApCommandsText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                               FontFamily="{DynamicResource CodeFontFamily}" FontSize="12" MinHeight="120" />
+                               FontFamily="{DynamicResource CodeFontFamily}" FontSize="12" />
                       <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" CornerRadius="6" Padding="10" Margin="0,6,0,0">
                         <TextBlock Text="Tip: Live SSH &amp; Vault executes these exact read-only commands automatically."
                                    FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />

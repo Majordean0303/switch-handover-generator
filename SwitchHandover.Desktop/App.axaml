@@ -73,6 +73,10 @@
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+    <!-- Multi-line boxes read from the top; only single-line boxes centre their text -->
+    <Style Selector="TextBox[AcceptsReturn=True]">
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
 
     <Style Selector="ComboBox">
       <Setter Property="MinHeight" Value="32" />
