@@ -6,9 +6,9 @@
     <Authors>Yash Nalawde</Authors>
     <Company>Yash Nalawde</Company>
     <OutputType>WinExe</OutputType>
-    <Version>2.2.0</Version>
-    <AssemblyVersion>2.2.0.0</AssemblyVersion>
-    <FileVersion>2.2.0.0</FileVersion>
+    <Version>2.2.1</Version>
+    <AssemblyVersion>2.2.1.0</AssemblyVersion>
+    <FileVersion>2.2.1.0</FileVersion>
     <Product>Switch Handover Generator</Product>
     <Description>Cisco Switch Handover, Live Discovery &amp; Topology Generator by Yash Nalawde</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>

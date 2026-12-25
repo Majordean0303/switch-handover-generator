@@ -2,7 +2,7 @@
 
 Changes for Switch Handover Generator are tracked independently from the other network applications.
 
-## [Unreleased]
+## [2.2.1] - 2026-12-25
 
 Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt
 
