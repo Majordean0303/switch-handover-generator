@@ -114,29 +114,38 @@ public partial class MainWindow : Window
         else
         {
             // Avalonia's X11 backend ignores ExtendClientAreaToDecorationsHint and would leave the
-            // system title bar above ours, so keep only the resize border and show our own buttons.
+            // system title bar above ours, so drop the system frame and show our own buttons and resize edges.
             ExtendClientAreaToDecorationsHint = false;
             SystemDecorations = SystemDecorations.BorderOnly;
             TitleBarLeadingContent.Margin = new Thickness(8, 0, 12, 0);
             TitleBarTrailingContent.Margin = new Thickness(0, 0, 8, 0);
             WindowCaptionButtons.IsVisible = true;
+            UpdateWindowStateControls();
         }
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == WindowStateProperty && MaximizeGlyph != null) UpdateMaximizeButton();
+        if (change.Property == WindowStateProperty && MaximizeGlyph != null) UpdateWindowStateControls();
     }
 
-    private void UpdateMaximizeButton()
+    private void UpdateWindowStateControls()
     {
         bool maximized = WindowState == WindowState.Maximized;
+        ResizeEdges.IsVisible = WindowCaptionButtons.IsVisible && WindowState == WindowState.Normal;
         MaximizeGlyph.Data = Avalonia.Media.Geometry.Parse(maximized
             ? "M 2.5,2.5 V 0.5 H 9.5 V 7.5 H 7.5 M 0.5,2.5 H 7.5 V 9.5 H 0.5 Z"
             : "M 0.5,0.5 H 9.5 V 9.5 H 0.5 Z");
         ToolTip.SetTip(MaximizeButton, maximized ? "Restore" : "Maximize");
         Avalonia.Automation.AutomationProperties.SetName(MaximizeButton, maximized ? "Restore window" : "Maximize window");
+    }
+
+    private void OnResizeEdgePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border { Tag: string edge } || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        BeginResizeDrag(Enum.Parse<WindowEdge>(edge), e);
+        e.Handled = true;
     }
 
     private void OnMinimizeClick(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

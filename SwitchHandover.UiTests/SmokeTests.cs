@@ -374,6 +374,8 @@ public class SmokeTests
             var buttons = window.FindControl<StackPanel>("WindowCaptionButtons")!;
             // Windows and macOS draw their own buttons into the title bar.
             Assert.Equal(OperatingSystem.IsLinux(), buttons.IsVisible);
+            var edges = window.FindControl<Panel>("ResizeEdges")!;
+            Assert.Equal(OperatingSystem.IsLinux(), edges.IsVisible);
             if (!OperatingSystem.IsLinux()) return;
 
             Assert.Equal(SystemDecorations.BorderOnly, window.SystemDecorations);
@@ -382,11 +384,14 @@ public class SmokeTests
             var trailing = window.FindControl<StackPanel>("TitleBarTrailingContent")!;
             Assert.InRange(trailing.Bounds.Left, 100, buttons.Bounds.Left - trailing.Bounds.Width);
 
+            // The borderless window is resized by our own edges: each side and corner names a real edge.
+            Assert.Equal(Enum.GetNames<WindowEdge>().Order(), edges.Children.Select(c => c.Tag as string).OfType<string>().Order());
             var maximize = window.FindControl<Button>("MaximizeButton")!;
             void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Click(maximize);
             Assert.Equal(WindowState.Maximized, window.WindowState);
             Assert.Equal("Restore", ToolTip.GetTip(maximize));
+            Assert.False(edges.IsVisible);
             Click(maximize);
             Assert.Equal(WindowState.Normal, window.WindowState);
             Assert.Equal("Maximize", ToolTip.GetTip(maximize));

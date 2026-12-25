@@ -1117,5 +1117,18 @@
         </Grid>
       </Grid>
     </LayoutTransformControl>
+
+    <!-- Outline and resize edges for the borderless Linux window; hidden while it is maximized -->
+    <Panel x:Name="ResizeEdges" Grid.Row="0" Grid.RowSpan="2" IsVisible="False">
+      <Border BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1" IsHitTestVisible="False" />
+      <Border Tag="North" VerticalAlignment="Top" HorizontalAlignment="Stretch" Height="5" Cursor="TopSide" Background="Transparent" PointerPressed="OnResizeEdgePressed" />
+      <Border Tag="South" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Height="5" Cursor="BottomSide" Background="Transparent" PointerPressed="OnResizeEdgePressed" />
+      <Border Tag="West" VerticalAlignment="Stretch" HorizontalAlignment="Left" Width="5" Cursor="LeftSide" Background="Transparent" PointerPressed="OnResizeEdgePressed" />
+      <Border Tag="East" VerticalAlignment="Stretch" HorizontalAlignment="Right" Width="5" Cursor="RightSide" Background="Transparent" PointerPressed="OnResizeEdgePressed" />
+      <Border Tag="NorthWest" VerticalAlignment="Top" HorizontalAlignment="Left" Width="10" Height="10" Cursor="TopLeftCorner" Background="Transparent" PointerPressed="OnResizeEdgePressed" />
+      <Border Tag="NorthEast" VerticalAlignment="Top" HorizontalAlignment="Right" Width="10" Height="10" Cursor="TopRightCorner" Background="Transparent" PointerPressed="OnResizeEdgePressed" />
+      <Border Tag="SouthWest" VerticalAlignment="Bottom" HorizontalAlignment="Left" Width="10" Height="10" Cursor="BottomLeftCorner" Background="Transparent" PointerPressed="OnResizeEdgePressed" />
+      <Border Tag="SouthEast" VerticalAlignment="Bottom" HorizontalAlignment="Right" Width="10" Height="10" Cursor="BottomRightCorner" Background="Transparent" PointerPressed="OnResizeEdgePressed" />
+    </Panel>
   </Grid>
 </Window>
