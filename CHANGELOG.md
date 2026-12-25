@@ -2,6 +2,15 @@
 
 Changes for Switch Handover Generator are tracked independently from the other network applications.
 
+## [2.3.1] - 2026-12-25
+
+Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt
+
+### Changed
+- **First page of the PDF:** The page now uses its full width. It shows title and location with the logo at the top right, date, organization and engineer in one row, and the site in figures: switches, connected ports, VLANs, critical findings and warnings. The linked contents stand beside a list of the switches with model and address.
+- **Excel cover sheet:** The cover has the same order and the same figures, with the linked sheets beside the switches. It still appears only when report branding is filled in.
+- **Long names:** A name that does not fit on the first page of the PDF ends with "…".
+
 ## [2.3.0] - 2026-12-25
 
 Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt

@@ -57,6 +57,21 @@ public sealed class PdfReportTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task First_page_takes_very_long_names_and_many_switches()
+    {
+        var analysis = Analysis();
+        string place = string.Join(' ', Enumerable.Repeat("Very long location", 30));
+        analysis.Switches.AddRange(Enumerable.Range(1, 60).Select(i => new SwitchDetails
+        {
+            Location = place, Hostname = "LAB-ACCESS-SWITCH-WITH-A-VERY-LONG-NAME-" + i, Model = "C9300-48P", IpAddress = "2001:db8:0:1:ffff:ffff:ffff:" + i
+        }));
+        var names = new string('W', 120);
+        await Write(analysis with { Branding = new(names, names, Logo()) }, "first-long.pdf");
+        analysis.Switches.Clear();
+        await Write(analysis, "first-empty.pdf");
+    }
+
+    [AvaloniaFact]
     public async Task Long_tables_and_unusual_text_go_over_more_pages_without_failing()
     {
         var analysis = Analysis();

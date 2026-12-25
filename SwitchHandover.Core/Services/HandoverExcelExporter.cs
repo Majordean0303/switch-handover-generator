@@ -248,66 +248,112 @@ public static class HandoverExcelExporter
         }
 
         if (branding is { IsEmpty: false })
-            AddCover(workbook, branding, switchDetails);
+            AddCover(workbook, branding, ReportFigures.From(switchDetails, capacities, vlans, auditFindings), ReportBranding.LocationText(switchDetails));
 
         workbook.SaveAs(filePath);
     }
 
-    /// <summary>A first sheet with logo, organization, engineer, location, date and the list of sheets.</summary>
-    private static void AddCover(XLWorkbook workbook, ReportBranding branding, IEnumerable<SwitchDetails> switches)
+    /// <summary>A first sheet in the order of the PDF's first page: title, location and logo, who and when, the site in figures, then the sheets beside the switches.</summary>
+    private static void AddCover(XLWorkbook workbook, ReportBranding branding, ReportFigures site, string location)
     {
+        const int first = 2, last = 6, mostSwitches = 25;
+        XLColor ink = XLColor.FromHtml("#0F172A"), soft = XLColor.FromHtml("#475569"), rule = XLColor.FromHtml("#CBD5E1");
         var sheets = workbook.Worksheets.ToList();
         var ws = workbook.Worksheets.Add("Cover", 1);
         ws.ShowGridLines = false;
+        ws.Style.Font.FontColor = ink;
         ws.Column(1).Width = 3;
-        ws.Column(2).Width = 26;
-        ws.Column(3).Width = 60;
+        ws.Columns(first, last).Width = 26;
 
-        int r = 2;
+        // Excel does not make a row higher for text in joined cells, so the height is set here.
+        void Joined(int row, int from, int to, string text, double size, bool bold, XLColor color, int perLine, double lineHeight)
+        {
+            var range = ws.Range(row, from, row, to).Merge();
+            ws.Cell(row, from).SetValue(text);
+            range.Style.Font.SetFontSize(size).Font.SetBold(bold).Font.SetFontColor(color);
+            range.Style.Alignment.SetWrapText(true).Alignment.SetVertical(XLAlignmentVerticalValues.Top);
+            ws.Row(row).Height = Math.Max(ws.Row(row).Height, Math.Min(400, lineHeight * (1 + text.Length / perLine)));
+        }
+
+        Joined(2, first, 4, "Switch Handover Report", 24, true, ink, 60, 36);
+        Joined(3, first, 4, location, 13, false, soft, 60, 24);
         if (branding.LogoPng is { Length: > 0 } logo)
         {
             using var stream = new MemoryStream(logo);
-            var picture = ws.AddPicture(stream, "OrganizationLogo").MoveTo(ws.Cell(r, 2));
+            var picture = ws.AddPicture(stream, "OrganizationLogo").MoveTo(ws.Cell(2, last));
             picture.Scale(Math.Min(1.0, Math.Min(220.0 / picture.OriginalWidth, 70.0 / picture.OriginalHeight)));
-            ws.Row(r).Height = 60;
-            r += 2;
+            // Its right edge ends with the last column: 26 characters are 187 pixels.
+            const int column = 187;
+            int over = picture.Width - column;
+            picture.MoveTo(ws.Cell(2, over > 0 ? last - 1 : last), over > 0 ? column - over : -over, 4);
         }
-        var title = ws.Cell(r, 2).SetValue("Switch Handover Report");
-        title.Style.Font.Bold = true;
-        title.Style.Font.FontSize = 18;
-        title.Style.Font.FontColor = XLColor.FromArgb(0x0F, 0x17, 0x2A);
-        r += 2;
+        ws.Row(4).Height = 9;
+        ws.Range(4, first, 4, last).Style.Border.SetBottomBorder(XLBorderStyleValues.Medium).Border.SetBottomBorderColor(XLColor.FromHtml("#0284C7"));
 
-        void Line(string name, string value)
+        // Only what is filled in takes a place.
+        int place = first;
+        void Fact(string name, string value, int columns)
         {
-            if (string.IsNullOrWhiteSpace(value)) return;
-            ws.Cell(r, 2).SetValue(name).Style.Font.Bold = true;
-            ws.Cell(r, 3).SetValue(value).Style.Alignment.WrapText = true;
-            ws.Range(r, 2, r, 3).Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
-            r++;
+            if (value.Length == 0) return;
+            ws.Cell(5, place).SetValue(name).Style.Font.SetFontSize(9).Font.SetFontColor(soft);
+            Joined(6, place, place + columns - 1, value, 11, true, ink, columns * 21, 16);
+            place += columns;
+        }
+        ws.Row(5).Height = 20;
+        ws.Row(5).Style.Alignment.Vertical = XLAlignmentVerticalValues.Bottom;
+        Fact("Date", DateTime.Now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), 1);
+        Fact("Prepared by", branding.Organization, 2);
+        Fact("Engineer", branding.Engineer, 2);
+
+        var band = ws.Range(8, first, 9, last);
+        band.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#F1F5F9"));
+        band.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Left).Alignment.SetIndent(1);
+        ws.Row(8).Height = 34;
+        ws.Row(9).Height = 22;
+        for (int i = 0; i < site.Band.Count; i++)
+        {
+            var (value, name, color) = site.Band[i];
+            var number = ws.Cell(8, first + i).SetValue(value).Style;
+            number.Font.SetFontSize(22).Font.SetBold(true).Font.SetFontColor(color is null ? ink : XLColor.FromHtml(color));
+            number.Alignment.SetVertical(XLAlignmentVerticalValues.Bottom);
+            ws.Cell(9, first + i).SetValue(name).Style.Font.SetFontColor(soft).Alignment.SetVertical(XLAlignmentVerticalValues.Top);
         }
 
-        Line("Prepared by", branding.Organization);
-        Line("Engineer", branding.Engineer);
-        Line("Location", ReportBranding.LocationText(switches));
-        Line("Date", DateTime.Now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
-
-        r++;
-        ws.Cell(r, 2).SetValue("Sheets");
-        ws.Cell(r, 3).SetValue("Rows");
-        var heading = ws.Range(r, 2, r, 3);
-        heading.Style.Font.Bold = true;
-        heading.Style.Fill.BackgroundColor = XLColor.FromArgb(0xEB, 0xF0, 0xF5);
+        const int top = 11;
+        ws.Cell(top, 2).SetValue("Sheets").Style.Font.SetFontSize(13).Font.SetBold(true);
+        ws.Cell(top, 3).SetValue("Rows").Style.Font.SetFontSize(9).Font.SetFontColor(soft);
+        if (site.Switches.Count > 0) ws.Cell(top, 4).SetValue("Switches").Style.Font.SetFontSize(13).Font.SetBold(true);
+        void Underline(int row, int from, int to) =>
+            ws.Range(row, from, row, to).Style.Border.SetBottomBorder(XLBorderStyleValues.Thin).Border.SetBottomBorderColor(rule);
+        int r = top;
         foreach (var sheet in sheets)
         {
             r++;
             ws.Cell(r, 2).SetValue(sheet.Name).SetHyperlink(new XLHyperlink($"'{sheet.Name}'!A1"));
             ws.Cell(r, 3).SetValue(Math.Max(0, (sheet.LastRowUsed()?.RowNumber() ?? 1) - 1));
             ws.Cell(r, 3).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+            Underline(r, 2, 3);
             // "&" starts a code in a page header, so a name such as "A & B" needs it twice.
             if (branding.Organization.Length > 0)
                 sheet.PageSetup.Header.Left.AddText(branding.Organization.Replace("&", "&&"));
         }
+        int shown = site.Switches.Count <= mostSwitches ? site.Switches.Count : mostSwitches - 1;
+        for (int i = 0; i < shown; i++)
+        {
+            var item = site.Switches[i];
+            r = top + 1 + i;
+            ws.Cell(r, 4).SetValue(item.Hostname).Style.Font.SetBold(true);
+            ws.Cell(r, 5).SetValue(item.Model).Style.Font.SetFontColor(soft);
+            ws.Cell(r, 6).SetValue(item.IpAddress).Style.Font.SetFontColor(soft);
+            ws.Range(r, 4, r, 6).Style.Alignment.SetShrinkToFit(true);
+            Underline(r, 4, 6);
+        }
+        if (shown < site.Switches.Count)
+            ws.Cell(top + 1 + shown, 4).SetValue($"and {site.Switches.Count - shown} more" + (sheets.Any(s => s.Name == "Switch Details") ? ", see Switch Details" : "")).Style.Font.SetFontColor(soft);
+
+        ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
+        ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+        ws.PageSetup.FitToPages(1, 0);
         ws.SetTabActive();
     }
 

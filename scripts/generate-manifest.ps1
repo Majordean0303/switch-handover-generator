@@ -3,7 +3,7 @@
     Generates update_manifest.json describing release packages, hashes, and metadata.
 #>
 param(
-    [string]$Version = '2.3.0',
+    [string]$Version = '2.3.1',
     [string]$PackageDir = 'artifacts/packages'
 )
 

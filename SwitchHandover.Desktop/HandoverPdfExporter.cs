@@ -17,7 +17,7 @@ public static class HandoverPdfExporter
     const float TextSize = 7.5f, LineHeight = 9.5f, CellPadding = 4;
 
     static readonly SKColor Ink = new(0x0F, 0x17, 0x2A), Soft = new(0x47, 0x55, 0x69), Rule = new(0xCB, 0xD5, 0xE1),
-        HeadFill = new(0x1E, 0x29, 0x3B), Stripe = new(0xF1, 0xF5, 0xF9), LinkInk = new(0x07, 0x59, 0x85);
+        HeadFill = new(0x1E, 0x29, 0x3B), Stripe = new(0xF1, 0xF5, 0xF9), LinkInk = new(0x07, 0x59, 0x85), Accent = new(0x02, 0x84, 0xC7);
 
     static readonly (string Name, string Color)[] Legend =
         [("Port-channel", "#8B5CF6"), ("Fiber", "#E5A93C"), ("Copper", "#5C768D"), ("Access point", "#10B981")];
@@ -160,70 +160,112 @@ public static class HandoverPdfExporter
             _y += 22;
         }
 
+        /// <summary>First page: what and where, by whom, the site in figures, then contents beside the switches.</summary>
         void AddHeading(Page page)
         {
-            float y = Margin;
+            const float right = PageWidth - Margin, column = 330, second = 412;
+            void Put(string text, float x, float y, float size, SKColor color, bool bold = false, float width = 0) =>
+                page.Items.Add(canvas => Draw(canvas, text, x, y, size, color, bold, width));
+            void Line(float x, float y, float width, float height, SKColor color) => page.Items.Add(canvas =>
+            {
+                using var paint = new SKPaint { Color = color };
+                canvas.DrawRect(x, y, width, height, paint);
+            });
+            static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+            float textRoom = right - Margin;
             if (_branding.LogoPng is { Length: > 0 } png && SKImage.FromEncodedData(png) is { } logo)
             {
-                float scale = Math.Min(1, Math.Min(220f / logo.Width, 70f / logo.Height));
-                var place = SKRect.Create(Margin, y, logo.Width * scale, logo.Height * scale);
+                float scale = Math.Min(1, Math.Min(200f / logo.Width, 64f / logo.Height));
+                var place = SKRect.Create(right - logo.Width * scale, Margin + 4, logo.Width * scale, logo.Height * scale);
+                textRoom = place.Left - Margin - 24;
                 page.Items.Add(canvas =>
                 {
                     using (logo)
                     using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High })
                         canvas.DrawImage(logo, place, paint);
                 });
-                y = place.Bottom + 18;
-            }
-            float titleLine = y + 22;
-            page.Items.Add(canvas => Draw(canvas, "Switch Handover Report", Margin, titleLine, 24, Ink, true));
-            y = titleLine + 26;
-            foreach (var (name, value) in new[]
-            {
-                ("Prepared by", _branding.Organization), ("Engineer", _branding.Engineer), ("Location", ReportBranding.LocationText(_analysis.Switches)),
-                ("Date", DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))
-            })
-            {
-                if (value.Length == 0) continue;
-                float line = y;
-                page.Items.Add(canvas => Draw(canvas, name, Margin, line, 10, Soft, false));
-                foreach (var part in Wrap(value, PageWidth - 2 * Margin - 90, 10, true))
-                {
-                    float at = y;
-                    page.Items.Add(canvas => Draw(canvas, part, Margin + 90, at, 10, Ink, true));
-                    y += 15;
-                }
             }
 
-            y += 16;
-            float head = y;
-            page.Items.Add(canvas =>
+            Put("Switch Handover Report", Margin, Margin + 30, 28, Ink, true);
+            float y = Margin + 56;
+            foreach (var line in Fit(ReportBranding.LocationText(_analysis.Switches), textRoom, 15, false, 2))
             {
-                Draw(canvas, "Contents", Margin, head, 12, Ink, true);
-                Draw(canvas, "Rows", Margin + 200, head, 9, Soft, false);
-                Draw(canvas, "Page", Margin + 260, head, 9, Soft, false);
-            });
-            y += 18;
-            for (int i = 0; i < _sections.Count; i++, y += 16)
+                Put(line, Margin, y, 15, Soft);
+                y += 19;
+            }
+            y = Math.Max(y, Margin + 78);
+            Line(Margin, y, right - Margin, 2, Accent);
+
+            // Only what is filled in takes a place.
+            var facts = new[]
+            {
+                ("Date", DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)),
+                ("Prepared by", _branding.Organization), ("Engineer", _branding.Engineer)
+            }.Where(f => f.Item2.Length > 0).ToList();
+            float x = Margin, low = y;
+            foreach (var (name, value) in facts)
+            {
+                float width = name == "Date" ? 150 : 300, at = y + 34;
+                Put(name, x, y + 20, 9, Soft);
+                foreach (var line in Fit(value, width - 16, 11, true, 3))
+                {
+                    Put(line, x, at, 11, Ink, true);
+                    low = Math.Max(low, at);
+                    at += 14;
+                }
+                x += width;
+            }
+            y = low + 22;
+
+            var site = ReportFigures.From(_analysis.Switches, _analysis.Capacities, _analysis.Vlans, _analysis.AuditFindings);
+            var (switches, figures) = (site.Switches, site.Band);
+            Line(Margin, y, right - Margin, 66, Stripe);
+            float step = (right - Margin) / figures.Count;
+            for (int i = 0; i < figures.Count; i++)
+            {
+                float at = Margin + i * step;
+                if (i > 0) Line(at, y + 14, 1, 38, Rule);
+                Put(Number(figures[i].Value), at + 16, y + 34, 24, figures[i].Color is { } color ? SKColor.Parse(color) : Ink, true);
+                Put(figures[i].Name, at + 16, y + 51, 9.5f, Soft);
+            }
+            y += 66 + 30;
+
+            Put("Contents", Margin, y, 13, Ink, true);
+            Put("Rows", Margin + 240, y, 9, Soft);
+            Put("Page", Margin + 298, y, 9, Soft);
+            for (int i = 0; i < _sections.Count; i++)
             {
                 var (title, rows, number) = _sections[i];
                 string target = "section" + i;
-                float line = y;
+                float line = y + 23 + i * 21;
+                Put(title, Margin, line, 11, LinkInk);
+                if (rows > 0) Put(Number(rows), Margin + 240, line, 11, Ink);
+                Put(Number(number), Margin + 298, line, 11, Ink);
+                Line(Margin, line + 7, column, 0.5f, Rule);
                 page.Items.Add(canvas =>
                 {
-                    Draw(canvas, title, Margin, line, 10, LinkInk, false);
-                    if (rows > 0) Draw(canvas, rows.ToString(CultureInfo.InvariantCulture), Margin + 200, line, 10, Ink, false);
-                    Draw(canvas, number.ToString(CultureInfo.InvariantCulture), Margin + 260, line, 10, Ink, false);
                     using var name = SKData.CreateCopy(System.Text.Encoding.ASCII.GetBytes(target + "\0"));
-                    canvas.DrawLinkDestinationAnnotation(new SKRect(Margin, line - 11, Margin + 290, line + 4), name);
+                    canvas.DrawLinkDestinationAnnotation(new SKRect(Margin, line - 13, Margin + column, line + 7), name);
                 });
             }
-            if (_analysis.AllPorts.Count > 0)
+
+            float list = right - second;
+            if (switches.Count > 0) Put("Switches", second, y, 13, Ink, true);
+            int room = Math.Max(1, (int)((Bottom - 34 - (y + 23)) / 21) + 1);
+            int shown = switches.Count <= room ? switches.Count : room - 1;
+            for (int i = 0; i < shown; i++)
             {
-                float line = y + 8;
-                string note = $"The complete port configuration ({_analysis.AllPorts.Count.ToString(CultureInfo.InvariantCulture)} rows) is in the Excel workbook and the CSV export.";
-                page.Items.Add(canvas => Draw(canvas, note, Margin, line, 9, Soft, false));
+                float line = y + 23 + i * 21;
+                Put(switches[i].Hostname, second, line, 11, Ink, true, 170);
+                Put(switches[i].Model, second + 180, line, 10, Soft, false, 120);
+                Put(switches[i].IpAddress, second + 308, line, 10, Soft, false, list - 308);
+                Line(second, line + 7, list, 0.5f, Rule);
             }
+            if (shown < switches.Count) Put($"and {Number(switches.Count - shown)} more, see Switch Details", second, y + 23 + shown * 21, 10, Soft);
+
+            if (_analysis.AllPorts.Count > 0)
+                Put($"The complete port configuration ({Number(_analysis.AllPorts.Count)} rows) is in the Excel workbook and the CSV export.", Margin, Bottom - 6, 8.5f, Soft);
         }
 
         /// <summary>The diagram on its own page. A large site gets a larger page, so its text can still be read.</summary>
@@ -371,6 +413,15 @@ public static class HandoverPdfExporter
             return lines;
         }
 
+        /// <summary>At most so many lines; "…" shows that something is missing.</summary>
+        List<string> Fit(string text, float width, float size, bool bold, int most)
+        {
+            var lines = Wrap(text, width, size, bold);
+            if (lines.Count <= most) return lines;
+            var last = Wrap(lines[most - 1], width - Measure("…", size, bold), size, bold)[0];
+            return [.. lines.Take(most - 1), last + "…"];
+        }
+
         // Exact letter widths: rounding them to whole pixels spreads small text and puts gaps into copied words.
         static SKFont Font(SKTypeface face, float size) => new(face, size) { Subpixel = true, LinearMetrics = true, Hinting = SKFontHinting.None };
 
@@ -388,7 +439,7 @@ public static class HandoverPdfExporter
         void Draw(SKCanvas canvas, string text, float x, float y, float size, SKColor color, bool bold, float width = 0)
         {
             if (text.Length == 0) return;
-            if (width > 0) text = Wrap(text, width, size, bold)[0];
+            if (width > 0) text = Fit(text, width, size, bold, 1)[0];
             using var paint = new SKPaint { Color = color, IsAntialias = true };
             foreach (var (part, face) in Parts(text, bold))
             {

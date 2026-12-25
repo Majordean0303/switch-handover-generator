@@ -104,7 +104,7 @@ public sealed class UpdateService : IUpdateService
         string? version = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (string.IsNullOrWhiteSpace(version))
             version = asm.GetName().Version?.ToString(3);
-        return (version ?? "2.3.0").Split('+')[0].Trim();
+        return (version ?? "2.3.1").Split('+')[0].Trim();
     }
 
     private static HttpClient CreateHttpClient(TimeSpan timeout)

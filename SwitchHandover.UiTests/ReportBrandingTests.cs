@@ -72,6 +72,43 @@ public sealed class ReportBrandingTests : IDisposable
     }
 
     [Fact]
+    public void Cover_has_the_figures_and_switches_and_shortens_a_long_list()
+    {
+        var analysis = Analysis(new("Example Network Services", "Test Engineer"));
+        var site = ReportFigures.From(analysis.Switches, analysis.Capacities, analysis.Vlans, analysis.AuditFindings);
+        Assert.Equal(analysis.Capacities.Sum(c => c.ConnectedUpPorts), site.Connected);
+        Assert.Equal(analysis.AuditFindings.Count(f => f.Severity == "Warning"), site.Warnings);
+        analysis.ExportExcel(At("a.xlsx"), "full");
+        using (var book = new XLWorkbook(At("a.xlsx")))
+        {
+            var cover = book.Worksheet("Cover");
+            Assert.Equal(site.Band.Select(b => b.Value), Enumerable.Range(2, 5).Select(c => cover.Cell(8, c).GetValue<int>()));
+            Assert.Equal(site.Band.Select(b => b.Name), Enumerable.Range(2, 5).Select(c => cover.Cell(9, c).GetString()));
+            Assert.Equal(site.Switches.Select(s => s.Hostname), Enumerable.Range(12, site.Switches.Count).Select(r => cover.Cell(r, 4).GetString()));
+        }
+
+        var one = analysis.Switches[0];
+        for (int i = 1; i <= 40; i++) analysis.Switches.Add(new() { Location = one.Location, Hostname = "LAB-SW-" + i, StackMember = "1", Model = "C9300-48P", IpAddress = "192.0.2." + i });
+        // A second stack member is not one more switch.
+        analysis.Switches.Add(new() { Location = one.Location, Hostname = "LAB-SW-40", StackMember = "2" });
+        analysis.ExportExcel(At("many.xlsx"), "full");
+        using var large = new XLWorkbook(At("many.xlsx"));
+        var sheet = large.Worksheet("Cover");
+        Assert.Equal(41, sheet.Cell(8, 2).GetValue<int>());
+        Assert.Equal("and 17 more, see Switch Details", sheet.Cell(36, 4).GetString());
+        Assert.True(sheet.Cell(37, 4).IsEmpty());
+    }
+
+    [Fact]
+    public void Figures_use_the_singular_and_mark_only_what_needs_attention()
+    {
+        var site = new ReportFigures([new() { Hostname = "LAB-SW-1" }], 24, 1, 1, 1, 0);
+        Assert.Equal(["switch", "of 24 ports connected", "VLAN", "critical finding", "warnings"], site.Band.Select(b => b.Name));
+        Assert.Equal([null, null, null, "#B91C1C", null], site.Band.Select(b => b.Color));
+        Assert.Equal([0, 0, 0, 0, 0], ReportFigures.From([], null, null, null).Band.Select(b => b.Value));
+    }
+
+    [Fact]
     public void Without_branding_the_workbook_stays_as_it_was()
     {
         Analysis(null).ExportExcel(At("none.xlsx"), "full");
