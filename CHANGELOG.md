@@ -8,6 +8,8 @@ Installing this update means you agree to the new terms: https://github.com/Lazy
 
 ### Added
 - **Topology tab:** The diagram now has device cards with name, address and model, cables coloured by type with a legend, port labels, and a port-channel drawn as one cable. Zoom with the mouse wheel, drag the background to look around, press Fit to see everything, and click a device or cable to highlight it.
+- **PDF report:** The new PDF button saves a report to read or print, with linked contents, the topology diagram, readiness findings and the tables. The complete port configuration stays in Excel and CSV.
+- **Report branding:** Enter your organization, engineer name and logo in Settings. They appear on the first page of the PDF. The Excel workbook, also inside the Report ZIP, then starts with a cover sheet and prints the organization on every page. The saved evidence log starts with both names. Leave everything empty and the reports stay as they were.
 
 ### Changed
 - **Draw.io colours:** Fiber cables are a darker orange and copper cables a dark blue-grey, so they are easier to tell apart.

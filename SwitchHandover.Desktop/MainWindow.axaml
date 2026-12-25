@@ -634,7 +634,7 @@
                              Text="Drag a device to move it, drag the background to look around, and turn the mouse wheel to zoom. Click a device or cable to highlight it. The Draw.io file and the Report ZIP use the layout shown here." />
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" IsEnabled="{Binding HasAnalysis}">
                     <TextBlock Text="Zoom" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <Slider Minimum="4" Maximum="140" Width="150" Value="{Binding DiagramScale}" VerticalAlignment="Center" />
+                    <Slider Minimum="0.5" Maximum="140" Width="150" Value="{Binding DiagramScale}" VerticalAlignment="Center" />
                     <Button x:Name="FitTopologyButton" Content="Fit" Click="FitTopology" Cursor="Hand" ToolTip.Tip="Show the whole diagram" />
                     <Button Content="Reset layout" Command="{Binding ResetLayoutCommand}" Cursor="Hand"
                             ToolTip.Tip="Discard manual moves and lay the diagram out again" />
@@ -767,7 +767,14 @@
                   <Button Classes="success" Click="Excel" Cursor="Hand" ToolTip.Tip="Export complete 8-sheet Excel workbook (.xlsx)">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                       <ui:SymbolIcon Symbol="Document" FontSize="13" />
-                      <TextBlock Text="Excel (.xlsx)" VerticalAlignment="Center" />
+                      <TextBlock Text="Excel" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Click="Pdf" Cursor="Hand" ToolTip.Tip="Export a report to read or print (.pdf): topology diagram and tables">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <ui:SymbolIcon Symbol="Document" FontSize="13" />
+                      <TextBlock Text="PDF" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
 
@@ -785,7 +792,7 @@
                   <Button Classes="accent" Click="DrawIo" Cursor="Hand" ToolTip.Tip="Export interactive Draw.io (.drawio) topology diagram">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                       <ui:SymbolIcon Symbol="MapPin" FontSize="13" />
-                      <TextBlock Text="Draw.io (.drawio)" VerticalAlignment="Center" />
+                      <TextBlock Text="Draw.io" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
                 </StackPanel>

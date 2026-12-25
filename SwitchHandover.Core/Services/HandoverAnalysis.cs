@@ -31,8 +31,11 @@ public sealed record HandoverAnalysis(
     /// <summary>Per-file outcome of the analysis: parsed, skipped, duplicate, not recognised or failed.</summary>
     public List<SourceResult> Sources { get; init; } = [];
 
+    /// <summary>Optional organization, engineer and logo for the Excel cover sheet and the PDF.</summary>
+    public ReportBranding? Branding { get; init; }
+
     public void ExportExcel(string path, string type = "both") =>
-        WriteAtomic(path, p => HandoverExcelExporter.ExportExcel(p, type, Switches, Ports, Sfps, AllPorts, Vlans, Capacities, PortChannels, AuditFindings));
+        WriteAtomic(path, p => HandoverExcelExporter.ExportExcel(p, type, Switches, Ports, Sfps, AllPorts, Vlans, Capacities, PortChannels, AuditFindings, Branding));
 
     public void ExportCsv(string path, string type) =>
         WriteAtomic(path, p => HandoverExcelExporter.ExportCsv(p, type, Switches, Ports, Sfps, AllPorts, Vlans, Capacities, PortChannels, AuditFindings));
@@ -74,7 +77,8 @@ public sealed record HandoverAnalysis(
         }
     }
 
-    static void WriteAtomic(string path, Action<string> writer)
+    /// <summary>Writes beside the target first, so a failed export never leaves half a file or damages an older one.</summary>
+    public static void WriteAtomic(string path, Action<string> writer)
     {
         var target = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);

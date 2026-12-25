@@ -12,10 +12,10 @@
     <StackPanel Margin="24" MaxWidth="920" HorizontalAlignment="Left">
       <StackPanel Margin="0,0,0,20">
         <TextBlock Text="Settings" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-        <TextBlock Text="Theme, display scaling and handover defaults. Changes apply immediately and are remembered next time."
+        <TextBlock Text="Theme, display scaling, handover defaults and report branding. Changes apply immediately and are remembered next time."
                    FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
       </StackPanel>
-    <Grid ColumnDefinitions="*,16,*">
+    <Grid ColumnDefinitions="*,16,*" RowDefinitions="Auto,16,Auto">
       <!-- Card 1: Theme & High-DPI Scaling -->
       <Border Grid.Column="0" Padding="18"
               Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
@@ -80,6 +80,43 @@
             <TextBlock Text="All live captures strictly enforce read-only command execution. Configuration writes, reloads, and password-recovery changes are blocked."
                        FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
           </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Card 3: Report branding -->
+      <Border Grid.Row="2" Grid.ColumnSpan="3" Padding="18"
+              Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1" CornerRadius="8">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ui:SymbolIcon Symbol="Document" FontSize="16" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+            <TextBlock Text="Report Branding" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Text="Optional. Shown on the PDF report, on a cover sheet in the Excel workbook (also inside the Report ZIP) and at the top of the saved evidence log. CSV and Draw.io files stay as they are."
+                     FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,16,*">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Organization" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+              <TextBox x:Name="OrganizationBox" Text="{Binding Organization}" MaxLength="120" Watermark="e.g. Example Network Services" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Text="Engineer" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+              <TextBox x:Name="EngineerBox" Text="{Binding Engineer}" MaxLength="120" Watermark="Name on the report" />
+            </StackPanel>
+          </Grid>
+          <WrapPanel>
+            <Button Content="Select logo..." Click="SelectLogo" Cursor="Hand" Margin="0,0,8,0" VerticalAlignment="Center" />
+            <Button Content="Clear logo" Command="{Binding ClearLogoCommand}" Cursor="Hand" Margin="0,0,8,0" VerticalAlignment="Center"
+                    IsVisible="{Binding LogoPreview, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Border Width="120" Height="40" Padding="4" CornerRadius="4" Background="White" Margin="0,0,8,0" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                    IsVisible="{Binding LogoPreview, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Image Source="{Binding LogoPreview}" Stretch="Uniform" />
+            </Border>
+            <TextBlock Text="{Binding LogoText}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+          </WrapPanel>
         </StackPanel>
       </Border>
     </Grid>

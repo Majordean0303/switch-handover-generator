@@ -317,7 +317,7 @@ public partial class MainWindow : Window
     {
         var path = await FileDialogs.SaveAsync(this, $"Evidence_Log_{DateTime.Now:yyyyMMdd_HHmm}.txt", "txt");
         if (path is null) return;
-        await SwitchHandover.Core.AtomicFile.WriteAsync(path, _model.Logs);
+        await SwitchHandover.Core.AtomicFile.WriteAsync(path, _model.Branding.TextHeading() + _model.Logs);
         _model.Status = "Evidence log saved: " + Path.GetFileName(path);
     });
 
@@ -343,6 +343,7 @@ public partial class MainWindow : Window
     });
 
     async void Excel(object? s, RoutedEventArgs e) => await Export("xlsx", "Complete_Handover_Report.xlsx");
+    async void Pdf(object? s, RoutedEventArgs e) => await Export("pdf", "Switch_Handover_Report.pdf");
 
     async void Csv(object? s, RoutedEventArgs e)
     {

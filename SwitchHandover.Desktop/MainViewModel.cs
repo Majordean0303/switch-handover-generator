@@ -165,6 +165,12 @@ public partial class MainViewModel : UiOperation
     [ObservableProperty] private TopologyGraph? graph;
     [ObservableProperty] private double diagramScale = 70;
 
+    // Report branding (Settings page)
+    [ObservableProperty] private string reportOrganization = "";
+    [ObservableProperty] private string reportEngineer = "";
+    [ObservableProperty] private byte[]? reportLogo;
+    public ReportBranding Branding => new(ReportOrganization, ReportEngineer, ReportLogo);
+
     // Required Commands Reference
     public string SwitchCommandsText { get; } = string.Join(Environment.NewLine,
         new[] { "terminal length 0" }.Concat(BoundedLiveCapture.SwitchCommands));
@@ -239,7 +245,7 @@ public partial class MainViewModel : UiOperation
     [
         nameof(CurrentThemeIndex), nameof(CurrentUiScaleIndex), nameof(Zoom), nameof(LocationType), nameof(IncludeSfps),
         nameof(IncludeAllPorts), nameof(UseVaultAsFallback), nameof(RedactSecretsInLogs), nameof(Traverse), nameof(IncludeAps),
-        nameof(Workers), nameof(MaxHops)
+        nameof(Workers), nameof(MaxHops), nameof(ReportOrganization), nameof(ReportEngineer), nameof(ReportLogo)
     ];
     SettingsStore? _settingsStore;
     bool _applyingSettings;
@@ -269,7 +275,10 @@ public partial class MainViewModel : UiOperation
         Traverse = Traverse,
         IncludeAps = IncludeAps,
         Workers = (int)Workers,
-        MaxHops = (int)MaxHops
+        MaxHops = (int)MaxHops,
+        ReportOrganization = ReportOrganization,
+        ReportEngineer = ReportEngineer,
+        ReportLogo = ReportLogo
     };
 
     public void ApplySettings(AppSettings s)
@@ -294,6 +303,9 @@ public partial class MainViewModel : UiOperation
             IncludeAps = s.IncludeAps;
             Workers = Math.Clamp(s.Workers, 1, 32);
             MaxHops = Math.Clamp(s.MaxHops, 0, 32);
+            ReportOrganization = s.ReportOrganization ?? "";
+            ReportEngineer = s.ReportEngineer ?? "";
+            ReportLogo = s.ReportLogo is { Length: > 0 } logo ? Desktop.ReportLogo.Normalize(logo) : null;
             Settings?.SyncFromMain();
         }
         finally { _applyingSettings = false; }
@@ -950,14 +962,16 @@ public partial class MainViewModel : UiOperation
             return;
         }
         var analysis = Analysis ?? throw new InvalidOperationException("Analyze captures first.");
-        var snapshot = analysis with { Layout = analysis.Layout.CreateSnapshot() };
+        var snapshot = analysis with { Layout = analysis.Layout.CreateSnapshot(), Branding = Branding };
         var csvKind = SelectedCsvKind;
+        using var topology = kind == "pdf" ? await HandoverPdfExporter.DrawTopologyAsync(snapshot) : null;
         await Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
             switch (kind)
             {
                 case "xlsx": snapshot.ExportExcel(path, "full"); break;
+                case "pdf": HandoverPdfExporter.Export(snapshot, topology, path, token); break;
                 case "csv": snapshot.ExportCsv(path, csvKind); break;
                 case "zip": snapshot.ExportBundle(path); break;
                 case "drawio": snapshot.ExportDrawIo(path); break;

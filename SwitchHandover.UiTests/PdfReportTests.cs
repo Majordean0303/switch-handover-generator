@@ -1,0 +1,90 @@
+using System.Text;
+using Avalonia.Headless.XUnit;
+using SkiaSharp;
+using SwitchHandover.Core.Models;
+using SwitchHandover.Core.Services;
+using SwitchHandover.Desktop;
+using Xunit;
+
+namespace SwitchHandover.UiTests;
+
+/// <summary>The PDF report: complete, with and without branding, and safe with long or unusual text.</summary>
+public sealed class PdfReportTests : IDisposable
+{
+    static readonly string Fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures");
+    readonly string _dir = Directory.CreateTempSubdirectory("shg-pdf-").FullName;
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    static HandoverAnalysis Analysis() => HandoverAnalysis.FromFiles([Path.Combine(Fixtures, "access.txt")], new("Lab & Test", "DC"));
+
+    async Task<string> Write(HandoverAnalysis analysis, string name = "report.pdf")
+    {
+        var path = Path.Combine(_dir, name);
+        using var topology = await HandoverPdfExporter.DrawTopologyAsync(analysis);
+        Assert.NotNull(topology);
+        HandoverPdfExporter.Export(analysis, topology, path);
+        // For a look at the result, like the screenshots.
+        if (Environment.GetEnvironmentVariable("SHG_CAPTURE_SCREENSHOT_DIR") is { Length: > 0 } dir) File.Copy(path, Path.Combine(Directory.CreateDirectory(dir).FullName, name), true);
+        return Encoding.Latin1.GetString(File.ReadAllBytes(path));
+    }
+
+    static int Pages(string pdf) => System.Text.RegularExpressions.Regex.Matches(pdf, @"/Type /Page\b").Count;
+    static bool HasPicture(string pdf) => pdf.Contains("/Subtype /Image");
+
+    static byte[] Logo()
+    {
+        using var bitmap = new SKBitmap(300, 90);
+        bitmap.Erase(SKColors.SteelBlue);
+        return bitmap.Encode(SKEncodedImageFormat.Png, 100).ToArray();
+    }
+
+    [AvaloniaFact]
+    public async Task Report_has_heading_diagram_and_tables_with_or_without_branding()
+    {
+        var analysis = Analysis();
+        var plain = await Write(analysis, "plain.pdf");
+        Assert.StartsWith("%PDF-", plain);
+        Assert.Contains("%%EOF", plain);
+        Assert.True(Pages(plain) >= 3);
+        Assert.False(HasPicture(plain));
+        Assert.Contains("Inter", plain);
+
+        var branded = await Write(analysis with { Branding = new("Example & Partners", "Test Engineer", Logo()) }, "branded.pdf");
+        Assert.Equal(Pages(plain), Pages(branded));
+        Assert.True(HasPicture(branded));
+        Assert.Contains("Example & Partners", branded); // the author field is not compressed
+        Assert.DoesNotContain(Directory.GetFiles(_dir), f => !f.EndsWith("plain.pdf") && !f.EndsWith("branded.pdf"));
+    }
+
+    [AvaloniaFact]
+    public async Task Long_tables_and_unusual_text_go_over_more_pages_without_failing()
+    {
+        var analysis = Analysis();
+        var odd = new[] { "", "नेटवर्क 网络 😀", new string('X', 700), string.Join(' ', Enumerable.Repeat("long description", 400)), "line\nbreak" };
+        analysis.Ports.AddRange(Enumerable.Range(0, 3000).Select(i => new PortMapping
+        {
+            Hostname = "LAB-SW-" + i, DeviceIp = "192.0.2.1", PortNo = "Gi1/0/" + i, Description = i < odd.Length ? odd[i] : "User port"
+        }));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var pdf = await Write(analysis, "long.pdf");
+        Assert.InRange(Pages(pdf), 60, 200);
+        Assert.True(clock.Elapsed.TotalSeconds < 20, $"took {clock.Elapsed}");
+    }
+
+    [AvaloniaFact]
+    public async Task Pdf_button_exports_through_the_app()
+    {
+        var window = new MainWindow();
+        try
+        {
+            window.Show();
+            var model = window.Model;
+            model.SetAnalysis(Analysis());
+            var path = Path.Combine(_dir, "app.pdf");
+            await model.ExportAsync(path, "pdf");
+            Assert.True(File.Exists(path), model.Status);
+            Assert.Equal("Export saved: app.pdf", model.Status);
+        }
+        finally { window.Close(); }
+    }
+}

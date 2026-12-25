@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace SwitchHandover.Desktop.Services;
 
-/// <summary>Preferences kept between launches. Credentials and site data are never stored here.</summary>
+/// <summary>Preferences kept between launches. Credentials and captured data are never stored here.</summary>
 public sealed class AppSettings
 {
     public int ThemeIndex { get; set; } = 1;
@@ -17,6 +17,10 @@ public sealed class AppSettings
     public bool IncludeAps { get; set; } = true;
     public int Workers { get; set; } = 5;
     public int MaxHops { get; set; } = 8;
+    public string ReportOrganization { get; set; } = "";
+    public string ReportEngineer { get; set; } = "";
+    /// <summary>A small PNG, kept here so the logo survives when the original file is moved.</summary>
+    public byte[]? ReportLogo { get; set; }
 }
 
 /// <summary>Reads and writes <see cref="AppSettings"/> as JSON. A damaged file falls back to defaults.</summary>

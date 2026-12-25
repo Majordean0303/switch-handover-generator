@@ -61,7 +61,8 @@ public static class HandoverExcelExporter
         IEnumerable<VlanSummary>? vlans = null,
         IEnumerable<PortCapacitySummary>? capacities = null,
         IEnumerable<PortChannelSummary>? portChannels = null,
-        IEnumerable<AuditFinding>? auditFindings = null)
+        IEnumerable<AuditFinding>? auditFindings = null,
+        ReportBranding? branding = null)
     {
         using var workbook = new XLWorkbook();
 
@@ -246,7 +247,68 @@ public static class HandoverExcelExporter
             }
         }
 
+        if (branding is { IsEmpty: false })
+            AddCover(workbook, branding, switchDetails);
+
         workbook.SaveAs(filePath);
+    }
+
+    /// <summary>A first sheet with logo, organization, engineer, location, date and the list of sheets.</summary>
+    private static void AddCover(XLWorkbook workbook, ReportBranding branding, IEnumerable<SwitchDetails> switches)
+    {
+        var sheets = workbook.Worksheets.ToList();
+        var ws = workbook.Worksheets.Add("Cover", 1);
+        ws.ShowGridLines = false;
+        ws.Column(1).Width = 3;
+        ws.Column(2).Width = 26;
+        ws.Column(3).Width = 60;
+
+        int r = 2;
+        if (branding.LogoPng is { Length: > 0 } logo)
+        {
+            using var stream = new MemoryStream(logo);
+            var picture = ws.AddPicture(stream, "OrganizationLogo").MoveTo(ws.Cell(r, 2));
+            picture.Scale(Math.Min(1.0, Math.Min(220.0 / picture.OriginalWidth, 70.0 / picture.OriginalHeight)));
+            ws.Row(r).Height = 60;
+            r += 2;
+        }
+        var title = ws.Cell(r, 2).SetValue("Switch Handover Report");
+        title.Style.Font.Bold = true;
+        title.Style.Font.FontSize = 18;
+        title.Style.Font.FontColor = XLColor.FromArgb(0x0F, 0x17, 0x2A);
+        r += 2;
+
+        void Line(string name, string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            ws.Cell(r, 2).SetValue(name).Style.Font.Bold = true;
+            ws.Cell(r, 3).SetValue(value).Style.Alignment.WrapText = true;
+            ws.Range(r, 2, r, 3).Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+            r++;
+        }
+
+        Line("Prepared by", branding.Organization);
+        Line("Engineer", branding.Engineer);
+        Line("Location", ReportBranding.LocationText(switches));
+        Line("Date", DateTime.Now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+
+        r++;
+        ws.Cell(r, 2).SetValue("Sheets");
+        ws.Cell(r, 3).SetValue("Rows");
+        var heading = ws.Range(r, 2, r, 3);
+        heading.Style.Font.Bold = true;
+        heading.Style.Fill.BackgroundColor = XLColor.FromArgb(0xEB, 0xF0, 0xF5);
+        foreach (var sheet in sheets)
+        {
+            r++;
+            ws.Cell(r, 2).SetValue(sheet.Name).SetHyperlink(new XLHyperlink($"'{sheet.Name}'!A1"));
+            ws.Cell(r, 3).SetValue(Math.Max(0, (sheet.LastRowUsed()?.RowNumber() ?? 1) - 1));
+            ws.Cell(r, 3).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+            // "&" starts a code in a page header, so a name such as "A & B" needs it twice.
+            if (branding.Organization.Length > 0)
+                sheet.PageSetup.Header.Left.AddText(branding.Organization.Replace("&", "&&"));
+        }
+        ws.SetTabActive();
     }
 
     public static void ExportCsv(

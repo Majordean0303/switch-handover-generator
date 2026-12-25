@@ -2,7 +2,7 @@
 
 # Switch Handover Generator
 
-Parse Cisco Catalyst switch configurations, wireless AP operational logs, and read-only live SSH discovery sessions into client-ready handover deliverables. Reconcile multi-tier campus topologies, inspect unified port/VLAN/optic tables, and export presentation-grade Excel workbooks, CSVs, and interactive Draw.io (`.drawio`) diagrams.
+Parse Cisco Catalyst switch configurations, wireless AP operational logs, and read-only live SSH discovery sessions into client-ready handover deliverables. Reconcile multi-tier campus topologies, inspect unified port/VLAN/optic tables, and export presentation-grade Excel workbooks, PDF reports, CSVs, and interactive Draw.io (`.drawio`) diagrams.
 
 [![Version](https://img.shields.io/badge/version-2.3.0-0078D4.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-555555.svg)](#download)
@@ -25,6 +25,8 @@ Parse Cisco Catalyst switch configurations, wireless AP operational logs, and re
 > [!NOTE]
 > **What's New in v2.3.0** (25 December 2026)
 > - **Topology tab:** The diagram shows device cards, coloured cables and port labels. Zoom with the mouse wheel, drag the background to look around, press **Fit** to see everything, and click a device or cable to highlight it.
+> - **PDF report:** The new **PDF** button saves a report to read or print, with the topology diagram and the tables.
+> - **Report branding:** Add your organization, engineer name and logo in **Settings**. They appear on the PDF and on a cover sheet in the Excel workbook. The saved evidence log starts with the names.
 > - **Draw.io:** Stray terminal characters no longer make the file unreadable, and the cable colours are easier to tell apart.
 > - **Reading captures:** UTF-16 text files are read. The diagram keeps port names of other makers and removes serial numbers behind device names.
 >
@@ -58,8 +60,9 @@ Parse Cisco Catalyst switch configurations, wireless AP operational logs, and re
 | Save and reuse device logins | **Live SSH & Vault → Encrypted Credential Vault** | [AES-256-GCM vault setup and credential failover](#live-ssh-and-credential-vault) |
 | Copy required show commands | **Sidebar → Command Reference** | [Catalyst switch and AP capture profiles](#what-to-capture) |
 | Inspect hardware, ports, VLANs, and SFPs | **Handover Workspace → Devices through Sources & log tabs** | [10 tabs, search filter, and readiness checks](#tables-and-diagnostics) |
-| Export handover workbooks or diagrams | **Handover Workspace → Export Reports bar** | [Excel, CSV, Report ZIP, and Draw.io formats](#deliverables) |
+| Export handover workbooks or diagrams | **Handover Workspace → Export Reports bar** | [Excel, PDF, CSV, Report ZIP, and Draw.io formats](#deliverables) |
 | Switch theme, scale, or redaction defaults | **Sidebar → Settings** | [Theme and display scaling](#settings-and-display) |
+| Put your organization and logo on reports | **Sidebar → Settings → Report Branding** | [Settings and display](#settings-and-display) |
 | Check release notes or install updates | **Sidebar → About & System** | [Release history and verified updates](#updates) |
 
 ---
@@ -117,6 +120,8 @@ There is no macOS download.
 
 Open **Settings** at the bottom of the sidebar to choose **System Default**, **Dark Mode** (the default) or **Light Mode**, and a display scale. **Auto** picks 100%, 85% or 75% from your Windows display scaling; presets run from 75% to 125%. The title-bar theme button switches between Dark and Light, and <kbd>Ctrl</kbd>+<kbd>+</kbd>, <kbd>Ctrl</kbd>+<kbd>-</kbd> and <kbd>Ctrl</kbd>+<kbd>0</kbd> zoom in, zoom out and return to Auto. Settings also holds the handover defaults (location type, SFP and all-ports sheets, vault failover) and the log redaction switch. Theme, scale, these defaults and the live capture options (CDP/LLDP traversal, APs, workers, hops) are remembered for the next start.
 
+**Report Branding** in Settings takes an organization, an engineer name and a logo (PNG, JPEG, BMP or WebP). All three are optional. When one is filled in, it appears on the first page of the PDF, the Excel workbook starts with a `Cover` sheet, and the saved evidence log starts with the names. CSV and Draw.io files stay as they are. The names and a small copy of the logo are kept in the settings file on your computer.
+
 <details>
 <summary><b>Screenshots: pages in Dark and Light mode, Readiness and Topology tabs</b></summary>
 
@@ -124,7 +129,7 @@ Open **Settings** at the bottom of the sidebar to choose **System Default**, **D
 | :--- | :---: | :---: |
 | Handover Workspace | ![Handover Workspace with the Devices table, Dark](assets/screenshots/workspace-dark.png) | ![Handover Workspace with the Devices table, Light](assets/screenshots/workspace-light.png) |
 | Live SSH & Vault | ![Live SSH page with seed targets and capture options beside the new-vault form, Dark](assets/screenshots/live-ssh-dark.png) | ![Live SSH page with seed targets and capture options beside the new-vault form, Light](assets/screenshots/live-ssh-light.png) |
-| Settings | ![Settings with theme, display scaling and handover defaults, Dark](assets/screenshots/settings-dark.png) | ![Settings with theme, display scaling and handover defaults, Light](assets/screenshots/settings-light.png) |
+| Settings | ![Settings with theme, display scaling, handover defaults and report branding, Dark](assets/screenshots/settings-dark.png) | ![Settings with theme, display scaling, handover defaults and report branding, Light](assets/screenshots/settings-light.png) |
 | About & System | ![About and System showing version 2.3.0 and developer details, Dark](assets/screenshots/about-dark.png) | ![About and System showing version 2.3.0 and developer details, Light](assets/screenshots/about-light.png) |
 | Readiness tab | ![Readiness tab listing warnings before information findings, each with a recommendation, Dark](assets/screenshots/workspace-readiness-dark.png) | |
 | Topology tab | ![Topology tab with a core switch, four access switches and two access points on cards joined by coloured cables, Dark](assets/screenshots/workspace-topology-dark.png) | |
@@ -157,7 +162,7 @@ All screenshots use synthetic captures with documentation and private example ad
    - Switch across the **10 tabs**: **Devices**, **Neighbors**, **SFPs**, **All ports**, **VLANs**, **Capacity**, **Port-Channels**, **Readiness**, **Topology**, and **Sources & log**.
    - Use **Filter tables...** in the top card to filter the rows of the device, port, SFP, VLAN, capacity, Port-Channel and readiness tables.
 4. **Export Handover Deliverables:**
-   - Use the **Export Reports** bar at the bottom to generate **Excel (.xlsx)**, a single-table **Export CSV**, **Report ZIP** (Excel + 8 CSVs + `.drawio`), or standalone **Draw.io (.drawio)**.
+   - Use the **Export Reports** bar at the bottom to generate **Excel**, a **PDF** report, a single-table **Export CSV**, **Report ZIP** (Excel + 8 CSVs + `.drawio`), or standalone **Draw.io**.
 
 ---
 
@@ -224,7 +229,7 @@ The table tabs have resizable, sortable columns. The search box filters all of t
 | **Port-Channels** | Bundle ID, Protocol (LACP/PAgP), Mode, VLANs, Member Ports, Count, Peer Hostname |
 | **Readiness** | Severity, Category, Hostname, Device IP, Target, Finding, Recommendation; critical first |
 | **Topology** | Diagram preview: move devices, mouse-wheel zoom, **Fit**, highlight a device or cable, **Reset layout** |
-| **Sources & log** | Status, File, Selected as, Hostname and Detail for each capture file, and the redacted evidence log with **Copy** and **Save** |
+| **Sources & log** | Status, File, Selected as, Hostname and Detail for each capture file, and the redacted evidence log with **Copy** and **Save** (the saved file starts with your [branding](#settings-and-display) names, if set) |
 
 ### Port Utilization Metric
 
@@ -255,15 +260,17 @@ Topology generation reconciles captured device identities, classifies network ti
 
 | Deliverable | Format | Trigger | Primary Contents |
 | :--- | :---: | :--- | :--- |
-| **Complete Handover Workbook** | `.xlsx` | **Excel (.xlsx)** | Up to 8 formatted worksheets with auto-filters and zebra styling; optional sheets with no rows are left out |
+| **Complete Handover Workbook** | `.xlsx` | **Excel** | Up to 8 formatted worksheets, plus a cover with your [branding](#settings-and-display), with auto-filters and zebra styling; optional sheets with no rows are left out |
+| **PDF Report** | `.pdf` | **PDF** | A4 landscape report: heading with linked contents, topology diagram, then health audit, switches, port capacity, port mapping, port-channels, VLANs and SFPs. A large site gets a larger diagram page. The complete port configuration is only in Excel and CSV |
 | **Single-Table CSV** | `.csv` | **Export CSV** | Selected table (`Neighbor Ports`, `Devices`, `SFP Inventory`, `All Ports`, `VLANs & Subnets`, `Port Capacity`, `Port-Channels`, `Readiness Audit`) |
-| **Network Topology** | `.drawio` | **Draw.io (.drawio)** | Interactive Draw.io topology diagram |
+| **Network Topology** | `.drawio` | **Draw.io** | Interactive Draw.io topology diagram |
 | **Complete Report Bundle** | `.zip` | **Report ZIP** | `Complete_Handover.xlsx`, all 8 CSV reports, and `Handover_Topology.drawio` |
 
 ### Excel Workbook Breakdown (`Complete_Handover.xlsx`)
 
 | Worksheet Name | Operational Purpose |
 | :--- | :--- |
+| `Cover` | Only with report branding: logo, organization, engineer, location, date and a linked list of the sheets |
 | `Switch Details` | Hardware inventory, stack roles, serial numbers, firmware versions, boot mode, MACs, gateways, and PSU counts |
 | `Port Mapping` | Uplinks and neighbor-connected interfaces with local/remote port and IP mappings |
 | `SFP Inventory` | Optical transceiver PIDs, serial numbers, descriptions, and active `In Use` status |

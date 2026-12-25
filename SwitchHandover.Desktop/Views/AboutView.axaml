@@ -39,7 +39,7 @@
             <TextBlock Grid.Row="1" Grid.Column="1" Text="Cisco Catalyst Switches (IOS / IOS-XE), Catalyst 9800 WLC, Cisco Access Points" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,8" TextWrapping="Wrap" />
 
             <TextBlock Grid.Row="2" Grid.Column="0" Text="Discovery &amp; Deliverables:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Text="Bounded Live SSH + AES-256 Vault, Offline Logs/ZIP, 8-Sheet Excel, CSVs, Draw.io (.drawio)" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,8" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="Bounded Live SSH + AES-256 Vault, Offline Logs/ZIP, 8-Sheet Excel, PDF, CSVs, Draw.io (.drawio)" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,0,8" TextWrapping="Wrap" />
 
             <TextBlock Grid.Row="3" Grid.Column="0" Text="Safety Policy:" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             <TextBlock Grid.Row="3" Grid.Column="1" Text="Strict Read-Only Execution (show commands only). Zero configuration writes." Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap" />
@@ -312,7 +312,7 @@
 
           <StackPanel>
             <TextBlock Text="• Multi-Format Handover Deliverables &amp; Draw.io Topology Export" FontWeight="SemiBold" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
-            <TextBlock Text="Generates formatted 8-sheet Excel workbooks, per-table CSVs, bundled Report ZIPs, and reconciled Draw.io (.drawio) diagrams with Port-Channel bundling."
+            <TextBlock Text="Generates formatted 8-sheet Excel workbooks, PDF reports, per-table CSVs, bundled Report ZIPs, and reconciled Draw.io (.drawio) diagrams with Port-Channel bundling."
                        FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="12,2,0,0" />
           </StackPanel>
         </StackPanel>
