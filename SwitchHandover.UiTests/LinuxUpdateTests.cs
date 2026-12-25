@@ -2,7 +2,12 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Security;
 using System.Security.Cryptography;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using SwitchHandover.Desktop;
+using SwitchHandover.Desktop.Views;
 using Xunit;
 
 namespace SwitchHandover.UiTests;
@@ -72,6 +77,19 @@ public sealed class LinuxUpdateTests : IDisposable
         tar.WaitForExit();
         Assert.Equal(0, tar.ExitCode);
         return archive;
+    }
+
+    [AvaloniaFact]
+    public void Long_update_message_wraps_inside_the_window()
+    {
+        var model = new AboutViewModel { HasUpdateMessage = true, UpdateStatusText = "Update failed: Downloaded installer failed SHA-256 verification (expected " + new string('a', 64) + ", got " + new string('b', 64) + ")." };
+        var window = new Window { Width = 900, Height = 700, Content = new AboutView { DataContext = model } };
+        window.Show();
+        window.UpdateLayout();
+        var text = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == model.UpdateStatusText);
+        Assert.True(text.Bounds.Height > 30, "one line only");
+        Assert.True(text.TranslatePoint(new Point(text.Bounds.Width, 0), window)!.Value.X < 900, "runs off the window");
+        window.Close();
     }
 
     [Fact]
