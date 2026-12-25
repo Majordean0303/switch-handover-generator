@@ -132,10 +132,15 @@
                         BorderThickness="1" BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
                   <StackPanel Spacing="10">
                     <TextBlock Text="{Binding LatestVersion, StringFormat='{}Upgrade to v{0}?'}" FontWeight="Bold" FontSize="13.5" />
-                    <TextBlock Text="Continuing downloads the verified installer, checks its SHA-256 signature, and closes the app to complete the upgrade. Export unsaved reports first."
+                    <TextBlock Text="Continuing downloads the update, checks its SHA-256 checksum, installs it and starts the app again. Export unsaved reports first."
+                               IsVisible="{Binding CanInstallUpdates}"
+                               FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <TextBlock Text="This copy was not installed, so it cannot replace itself. Use Open Release Page to download the new version."
+                               IsVisible="{Binding !CanInstallUpdates}"
                                FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                     <WrapPanel>
                       <Button Classes="accent" Command="{Binding DownloadAndInstallUpdateCommand}"
+                              IsVisible="{Binding CanInstallUpdates}"
                               IsEnabled="{Binding !IsDownloadingUpdate}"
                               Height="34" Padding="14,0" Margin="0,0,10,4" Cursor="Hand">
                         <StackPanel Orientation="Horizontal" Spacing="6">

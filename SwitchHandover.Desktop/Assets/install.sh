@@ -31,9 +31,14 @@ mkdir -p "$INSTALL_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 
 # -ef also recognises the installed copy when it is reached through a link
 if ! [ "$SCRIPT_DIR" -ef "$INSTALL_DIR" ]; then
+    # The old copy goes only when the new one is complete, so a full disk cannot leave the user without the app
+    NEW_DIR="$INSTALL_DIR.new"
+    trap 'rm -rf "$NEW_DIR"' EXIT
+    rm -rf "$NEW_DIR"
+    mkdir -p "$NEW_DIR"
+    cp -a "$SCRIPT_DIR/." "$NEW_DIR/"
     rm -rf "$INSTALL_DIR"
-    mkdir -p "$INSTALL_DIR"
-    cp -a "$SCRIPT_DIR/." "$INSTALL_DIR/"
+    mv "$NEW_DIR" "$INSTALL_DIR"
 fi
 
 chmod 0755 "$INSTALL_DIR/$BINARY_NAME"

@@ -1,7 +1,10 @@
 using System.Diagnostics;
+using System.Formats.Tar;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -74,10 +77,11 @@ public sealed class UpdateManifestDto
 
 public interface IUpdateService
 {
+    /// <summary>True when this copy can replace itself: on Windows, and on Linux when install.sh put it in place.</summary>
     bool SupportsInstallation { get; }
     Task<UpdateInfo> CheckForUpdatesAsync(string? customManifestUrlOrPath = null, CancellationToken ct = default);
     Task<string> DownloadUpdateAsync(UpdateInfo info, IProgress<double>? progress = null, CancellationToken ct = default);
-    void LaunchInstallerAndExit(string installerPath);
+    Task InstallAndRestartAsync(string packagePath);
 }
 
 public sealed class UpdateService : IUpdateService
@@ -89,11 +93,26 @@ public sealed class UpdateService : IUpdateService
     private const string TrustedDownloadPath = "/" + GitHubRepo + "/releases/download/";
 
     private static readonly Regex VersionPattern = new(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$", RegexOptions.Compiled);
+    private static readonly Regex PackageNamePattern = new(@"^[0-9A-Za-z_-][0-9A-Za-z._-]*\.tar\.gz$", RegexOptions.Compiled);
     private static readonly Regex Sha256Pattern = new(@"^[0-9a-fA-F]{64}$", RegexOptions.Compiled);
 
     public static string CurrentVersion { get; } = ResolveCurrentVersion();
 
-    public bool SupportsInstallation => OperatingSystem.IsWindows();
+    public bool SupportsInstallation => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() && RunsFromInstallFolder;
+
+    private const string LinuxBinary = "SwitchHandover.Desktop";
+    private const string LinuxInstallFolder = ".local/share/switch-handover-generator";
+
+    /// <summary>The package this computer needs from the update list; null on Windows, which uses the installer.</summary>
+    private static string? LinuxPlatform => OperatingSystem.IsLinux()
+        ? "linux-" + RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant() : null;
+
+    private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    // An unpacked copy that was never installed must not install a second one behind the user's back.
+    private static bool RunsFromInstallFolder =>
+        Path.GetDirectoryName(Environment.ProcessPath) is { } folder && folder.EndsWith("/" + LinuxInstallFolder, StringComparison.Ordinal)
+        && File.Exists(Path.Combine(folder, "install.sh")) && File.Exists(Path.Combine(Home, LinuxInstallFolder, LinuxBinary));
 
     private static readonly HttpClient ManifestHttpClient = CreateHttpClient(TimeSpan.FromSeconds(45));
     private static readonly HttpClient DownloadHttpClient = CreateHttpClient(TimeSpan.FromMinutes(15));
@@ -140,7 +159,7 @@ public sealed class UpdateService : IUpdateService
                 PropertyNameCaseInsensitive = true
             }) ?? throw new InvalidOperationException("Invalid update manifest format.");
 
-            return EvaluateManifest(manifest, currentVer, enforceOfficialSource: !custom);
+            return EvaluateManifest(manifest, currentVer, enforceOfficialSource: !custom, LinuxPlatform);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -173,7 +192,7 @@ public sealed class UpdateService : IUpdateService
         return await File.ReadAllTextAsync(urlOrPath, ct);
     }
 
-    public static UpdateInfo EvaluateManifest(UpdateManifestDto manifest, string currentVer, bool enforceOfficialSource = true)
+    public static UpdateInfo EvaluateManifest(UpdateManifestDto manifest, string currentVer, bool enforceOfficialSource = true, string? linuxPlatform = null)
     {
         string latest = (manifest.Version ?? string.Empty).Trim().TrimStart('v', 'V');
         if (!VersionPattern.IsMatch(latest))
@@ -192,6 +211,15 @@ public sealed class UpdateService : IUpdateService
         }
 
         bool isNewer = CompareVersions(latest, currentVer) > 0;
+        if (linuxPlatform is not null)
+        {
+            var package = manifest.Packages?.FirstOrDefault(p => p.Platform == linuxPlatform && p.PackageType == "tar.gz");
+            if (isNewer && (package is null || !PackageNamePattern.IsMatch(package.Filename)))
+                return Failure(currentVer, $"Update v{latest} was rejected: it has no package for this computer ({linuxPlatform}).");
+            downloadUrl = $"https://github.com/{GitHubRepo}/releases/download/v{latest}/{package?.Filename}";
+            sha256 = package?.Sha256;
+            size = package?.Bytes ?? 0;
+        }
         if (isNewer)
         {
             string? problem = ValidateDownload(downloadUrl, sha256, enforceOfficialSource);
@@ -257,9 +285,11 @@ public sealed class UpdateService : IUpdateService
             throw new InvalidOperationException($"Update rejected: {problem}");
 
         string safeVersion = Regex.Replace(info.LatestVersion, @"[^0-9A-Za-z.\-]", "_");
-        string tempDir = Path.Combine(Path.GetTempPath(), "SwitchHandover_Update");
-        Directory.CreateDirectory(tempDir);
-        string installerPath = Path.Combine(tempDir, $"SwitchHandoverGenerator_Setup_v{safeVersion}.exe");
+        bool linux = OperatingSystem.IsLinux();
+        // On Linux the temp folder is shared by all users, so the package gets a folder only this user can open.
+        string tempDir = linux ? Directory.CreateTempSubdirectory("SwitchHandover_Update").FullName
+            : Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "SwitchHandover_Update")).FullName;
+        string installerPath = Path.Combine(tempDir, linux ? $"SwitchHandoverGenerator_v{safeVersion}.tar.gz" : $"SwitchHandoverGenerator_Setup_v{safeVersion}.exe");
         string partialPath = installerPath + ".part";
 
         try
@@ -283,12 +313,12 @@ public sealed class UpdateService : IUpdateService
                 await dst.FlushAsync(ct);
             }
 
-            await ValidateDownloadedBinaryAsync(partialPath, info.Sha256!, ct);
+            await ValidateDownloadedBinaryAsync(partialPath, info.Sha256!, ct, archive: linux);
             File.Move(partialPath, installerPath, overwrite: true);
         }
         catch
         {
-            try { if (File.Exists(partialPath)) File.Delete(partialPath); } catch { }
+            try { if (linux) Directory.Delete(tempDir, true); else if (File.Exists(partialPath)) File.Delete(partialPath); } catch { }
             throw;
         }
 
@@ -296,12 +326,13 @@ public sealed class UpdateService : IUpdateService
         return installerPath;
     }
 
-    public static async Task ValidateDownloadedBinaryAsync(string filePath, string expectedSha256, CancellationToken ct = default)
+    public static async Task ValidateDownloadedBinaryAsync(string filePath, string expectedSha256, CancellationToken ct = default, bool archive = false)
     {
         await using var fs = File.OpenRead(filePath);
         var header = new byte[2];
-        if (await fs.ReadAsync(header.AsMemory(0, 2), ct) < 2 || header[0] != 0x4D || header[1] != 0x5A)
-            throw new SecurityException("Downloaded file failed binary integrity verification (invalid PE header).");
+        var (first, second) = archive ? (0x1F, 0x8B) : (0x4D, 0x5A);
+        if (await fs.ReadAsync(header.AsMemory(0, 2), ct) < 2 || header[0] != first || header[1] != second)
+            throw new SecurityException($"Downloaded file failed binary integrity verification (invalid {(archive ? "archive" : "PE")} header).");
 
         fs.Position = 0;
         string actualHash = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct));
@@ -309,7 +340,46 @@ public sealed class UpdateService : IUpdateService
             throw new SecurityException($"Downloaded installer failed SHA-256 verification (expected {expectedSha256}, got {actualHash}).");
     }
 
-    public void LaunchInstallerAndExit(string installerPath)
+    public async Task InstallAndRestartAsync(string packagePath)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            LaunchInstallerAndExit(packagePath);
+            return;
+        }
+        try { await Task.Run(() => InstallPackageAsync(packagePath, Home)); }
+        finally { try { Directory.Delete(Path.GetDirectoryName(packagePath)!, true); } catch { } }
+
+        // The new program starts when this one is gone, so the two never write the settings at the same time.
+        const string restart = "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done; exec \"$2\"";
+        using (Process.Start(new ProcessStartInfo("/bin/sh", ["-c", restart, "sh", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), Path.Combine(Home, LinuxInstallFolder, LinuxBinary)]) { WorkingDirectory = Home })) { }
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.Shutdown();
+    }
+
+    /// <summary>Unpacks a checked Linux package beside itself and runs its own install.sh, as a user would by hand.</summary>
+    internal static async Task InstallPackageAsync(string archive, string home)
+    {
+        string folder = Path.Combine(Path.GetDirectoryName(archive)!, "unpacked");
+        Directory.CreateDirectory(folder);
+        await using (var file = File.OpenRead(archive))
+        await using (var unzipped = new GZipStream(file, CompressionMode.Decompress))
+            await TarFile.ExtractToDirectoryAsync(unzipped, folder, overwriteFiles: false);
+        var script = Directory.GetDirectories(folder).Select(d => Path.Combine(d, "install.sh")).FirstOrDefault(File.Exists)
+            ?? throw new InvalidDataException("The package has no install.sh.");
+
+        var start = new ProcessStartInfo("/bin/bash", [script]) { RedirectStandardOutput = true, RedirectStandardError = true };
+        start.Environment["HOME"] = home;
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("install.sh could not be started.");
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = await process.StandardError.ReadToEndAsync();
+        await output;
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0)
+            throw new IOException("The installation stopped: " + error.Trim());
+    }
+
+    private static void LaunchInstallerAndExit(string installerPath)
     {
         if (!File.Exists(installerPath))
             throw new FileNotFoundException("Installer executable was not found.", installerPath);
@@ -337,8 +407,7 @@ public sealed class UpdateService : IUpdateService
 
     public async Task DownloadAndInstallAsync(UpdateInfo info, IProgress<double>? progress = null, CancellationToken ct = default)
     {
-        var installerPath = await DownloadUpdateAsync(info, progress, ct);
-        LaunchInstallerAndExit(installerPath);
+        await InstallAndRestartAsync(await DownloadUpdateAsync(info, progress, ct));
     }
 
     public static int CompareVersions(string v1, string v2)

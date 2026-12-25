@@ -26,6 +26,7 @@ Parse Cisco Catalyst switch configurations, wireless AP operational logs, and re
 > **What's New in v2.3.1** (25 December 2026)
 > - **First page of the PDF:** It now shows the site in figures (switches, connected ports, VLANs, critical findings and warnings) and lists the switches beside the contents.
 > - **Excel cover sheet:** The `Cover` sheet has the same order and the same figures.
+> - **Updates on Linux:** **Download & install update** now works on Linux too.
 > - **Port Capacity and Readiness:** Both cover every port, also when **All ports** is off.
 >
 > **New in v2.3.0**
@@ -101,7 +102,7 @@ There is no macOS download.
    ./install.sh
    ```
 3. Start the app by running `switchhandover` (or `~/.local/bin/switchhandover` if `~/.local/bin` is not in your `PATH`), or launch **Switch Handover Generator** from your applications menu.
-4. To update, extract the newer archive and run `./install.sh` again; your saved settings, captures, and credentials remain untouched.
+4. To update, use the **Update** button in the app (from version 2.3.1 on), or extract the newer archive and run `./install.sh` again; your saved settings, captures, and credentials remain untouched.
 5. To uninstall without removing your saved data, run `~/.local/share/switch-handover-generator/uninstall.sh` (or `./uninstall.sh` from the extracted folder).
 
 ### System requirements
@@ -294,7 +295,7 @@ Topology generation reconciles captured device identities, classifies network ti
 
 A few seconds after startup the app checks the latest release of [LazyAutomatar/Switch-Handover-Generator](https://github.com/LazyAutomatar/Switch-Handover-Generator/releases). When a newer version exists, an **Update vX.Y.Z** button appears in the title bar. Click it, or open **About & System → Check for Updates**, to read the release notes and review the update.
 
-On Windows, **Download & install update** fetches the installer from the official release only, checks its SHA-256 checksum, closes the app, installs silently and relaunches. On Linux, **Browse Releases** opens the releases page; to update, install the newer archive as described above. **About & System → Release Changelog & History** lists the installed release notes offline. Offline or air-gapped machines skip the check silently.
+On Windows and Linux, **Download & install update** fetches the package from the official release only, checks its SHA-256 checksum, installs it and starts the app again. On Linux this needs a copy installed with `./install.sh`; a copy that runs from an extracted folder points to the release page instead. If the installation fails, the old version stays. **About & System → Release Changelog & History** lists the installed release notes offline. Offline or air-gapped machines skip the check silently.
 
 ---
 

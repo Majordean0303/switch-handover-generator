@@ -6,12 +6,16 @@ Changes for Switch Handover Generator are tracked independently from the other n
 
 Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Switch-Handover-Generator/blob/main/EULA.txt
 
+### Added
+- **Updates on Linux:** Download & install update now works on Linux as on Windows. The app downloads the package from the official release, checks its SHA-256 checksum, installs it and starts again. If the installation fails, the old version stays. Updating from 2.3.0 or older is done by hand one last time.
+
 ### Changed
 - **First page of the PDF:** The page now uses its full width. It shows title and location with the logo at the top right, date, organization and engineer in one row, and the site in figures: switches, connected ports, VLANs, critical findings and warnings. The linked contents stand beside a list of the switches with model and address.
 - **Excel cover sheet:** The cover has the same order and the same figures, with the linked sheets beside the switches. It still appears only when report branding is filled in.
 - **Long names:** A name that does not fit on the first page of the PDF ends with "…".
 
 ### Fixed
+- **Update button:** On Linux, Download & install update did nothing and gave no message.
 - **Port Capacity and Readiness:** Both now cover every port, also when the All ports option is off. Before, err-disabled ports without a neighbour were missing then.
 - **Captures without a hostname:** Such switches now appear in Port Capacity and in the device checks of Readiness, each one by itself.
 

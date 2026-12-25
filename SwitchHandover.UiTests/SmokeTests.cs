@@ -448,6 +448,6 @@ public class SmokeTests
         public bool SupportsInstallation => true;
         public Task<UpdateInfo> CheckForUpdatesAsync(string? customManifestUrlOrPath = null, CancellationToken ct = default) => Task.FromResult(result);
         public Task<string> DownloadUpdateAsync(UpdateInfo info, IProgress<double>? progress = null, CancellationToken ct = default) => Task.FromResult(string.Empty);
-        public void LaunchInstallerAndExit(string installerPath) { }
+        public Task InstallAndRestartAsync(string packagePath) => Task.CompletedTask;
     }
 }

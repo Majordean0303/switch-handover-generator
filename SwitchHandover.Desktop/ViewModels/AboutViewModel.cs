@@ -189,12 +189,12 @@ public partial class AboutViewModel : ObservableObject
                 UpdateStatusText = $"Downloading v{info.LatestVersion}: {p:P0}";
             }));
             string installerPath = await _updateService.DownloadUpdateAsync(info, progress, CancellationToken.None);
-            UpdateStatusText = "Launching verified installer...";
-            _updateService.LaunchInstallerAndExit(installerPath);
+            UpdateStatusText = $"Installing v{info.LatestVersion}...";
+            await _updateService.InstallAndRestartAsync(installerPath);
         }
         catch (Exception ex)
         {
-            UpdateStatusText = $"Update download failed: {ex.Message}";
+            UpdateStatusText = $"Update failed: {ex.Message}";
             IsDownloadingUpdate = false;
         }
     }
